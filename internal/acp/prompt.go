@@ -12,7 +12,6 @@ import (
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/jsonrpc"
 	"github.com/goatherdai/yaah/internal/observability"
-	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -128,9 +127,10 @@ func (s *Server) handleSetAgent(
 		respErr(msg.ID, codeResourceNotFound, "unknown session id")
 		return
 	}
-	if _, resolvable := subagent.ResolvePersona(name); !resolvable {
+	reg := st.sess.RoleRegistry()
+	if _, resolvable := reg.ResolvePersona(name); !resolvable {
 		respErr(msg.ID, jsonrpc.CodeInvalidParams,
-			fmt.Sprintf("%q is not a primary-capable agent (%s)", name, subagent.PersonaMissReason(name)))
+			fmt.Sprintf("%q is not a primary-capable agent (%s)", name, reg.PersonaMissReason(name)))
 		return
 	}
 	if err := st.sess.SetPersona(name); err != nil {
@@ -438,6 +438,7 @@ func (s *Server) handlePrompt(
 	// fresh view is built per turn; the id namespace must not reset).
 	caps := s.clientCaps
 	view := NewViewWithWrite(sendUpdate, p.SessionID)
+	view.SetRoleRegistry(st.sess.RoleRegistry())
 	view.EnableEscalations(func() string {
 		return "escalation-" + strconv.FormatInt(st.escalationSeq.Add(1), 10)
 	})

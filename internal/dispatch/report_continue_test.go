@@ -21,13 +21,12 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
-// setContinueRoles installs the role registry the continue_from role gate
+// setContinueRoles builds the role registry the continue_from role gate
 // reads, with one report-output role and one proposal-output role, and RETURNS
 // it for the test's RetainedRuntime to carry as RoleRegistry (yaah-1000): the
 // gate resolves a role's output contract from the session's own registry, so a
 // test that expects a continuation to be allowed has to declare a profile — an
 // unregistered role resolves to the zero profile (proposal) and is refused.
-// The process-wide install is only for the assertions that still read it.
 func setContinueRoles(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	reg := subagent.NewRoleRegistry()
@@ -37,9 +36,6 @@ func setContinueRoles(t *testing.T) *subagent.RoleRegistry {
 	}); err != nil {
 		t.Fatalf("load role registry: %v", err)
 	}
-	prev := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
 	return reg
 }
 

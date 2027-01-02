@@ -387,9 +387,10 @@ func (ws *webServer) handleStream(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 
 	v := &sseView{
-		w:       w,
-		rc:      http.NewResponseController(w),
-		stallCh: make(chan struct{}),
+		w:            w,
+		rc:           http.NewResponseController(w),
+		stallCh:      make(chan struct{}),
+		roleRegistry: ws.sess.RoleRegistry(),
 	}
 	v.provider = ws.sess.ProviderName()
 	v.model = ws.sess.ModelName()
@@ -439,7 +440,7 @@ func (ws *webServer) handleStream(w http.ResponseWriter, r *http.Request) {
 
 	// The persona picker payload: one entry per primary-capable persona,
 	// plus the one this session runs as (the palette's current marker).
-	v.write(marshalWire(sseWireEvent{Type: "ctrl.agents", Agents: personaWireList(), Current: ws.sess.PersonaName()}))
+	v.write(marshalWire(sseWireEvent{Type: "ctrl.agents", Agents: personaWireList(ws.sess.RoleRegistry()), Current: ws.sess.PersonaName()}))
 
 	// If the shared catalog is already warm, deliver it immediately; otherwise
 	// the startup warm goroutine sends it when discovery settles.
@@ -508,8 +509,8 @@ func (ws *webServer) releaseStream(v *sseView) (owned bool) {
 
 // personaWireList renders the palette payload from the persona view
 // (built-ins first, then sorted registry personas).
-func personaWireList() []wireAgent {
-	ps := subagent.Personas()
+func personaWireList(reg *subagent.RoleRegistry) []wireAgent {
+	ps := reg.Personas()
 	list := make([]wireAgent, 0, len(ps))
 	for _, p := range ps {
 		list = append(list, wireAgent{Name: p.Name, Description: p.Description})

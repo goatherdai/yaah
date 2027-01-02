@@ -148,7 +148,7 @@ func (t *App) HandleEvent(event agent.Event) {
 					summaryArgs = e.Args
 				}
 				t.settleToolEnd(gen, key, transcript.ToolEnd{
-					Summary:  toolfmt.Summary(e.Name, summaryArgs, e.Result),
+					Summary:  toolfmt.Summary(t.roleRegistry, e.Name, summaryArgs, e.Result),
 					Result:   e.Result,
 					Duration: e.Duration,
 					// Only a success end carries one: an error end's text is

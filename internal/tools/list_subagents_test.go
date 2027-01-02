@@ -68,11 +68,9 @@ func TestListSubAgentsExcludesPrimaryOnlyRoles(t *testing.T) {
 	if err := reg.LoadBytes(delegationModeFixtures()); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	defer subagent.SetDefaultRoleRegistry(nil)
 
 	tool := &ListSubAgentsTool{
-		Delegatable: subagent.DelegatableRole,
+		Delegatable: reg.DelegatableRole,
 		Lister: func() []SubAgentInfo {
 			return []SubAgentInfo{
 				{Role: "boss", DisplayName: "Boss", Tools: []string{"read"}},

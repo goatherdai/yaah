@@ -14,8 +14,8 @@ import (
 // persona has no say — read-only-ness is session state, not a persona
 // property (decouple-persona-mode-approval).
 func TestSessionToolsLevel_ModeMatrix(t *testing.T) {
-	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	plan, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 
 	cases := []struct {
 		name     string
@@ -116,8 +116,8 @@ func TestRegimeSentence(t *testing.T) {
 // running plan still gets the full-access sentence; a read-only session
 // running build gets the read-only one.
 func TestModeDirective_BothAxes(t *testing.T) {
-	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	plan, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 
 	cases := []struct {
 		name     string
@@ -183,7 +183,7 @@ func TestModeDirective_BothAxes(t *testing.T) {
 // say so; under "ask" it keeps the ask-first clause. A mid-session
 // SetApprovalMode must reach the next directive build.
 func TestModeDirective_ApprovalAxis(t *testing.T) {
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 
 	cases := []struct {
 		name     string
@@ -251,8 +251,8 @@ func TestModeDirective_ApprovalAxis(t *testing.T) {
 // ABSENCE on hand-built sessions; the presence path is pinned wherever a
 // real SetPersona switch happens (double-switch guard).
 func TestModeDirective_NamesLeavingMechanismAndNotice(t *testing.T) {
-	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	plan, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 	shared := []string{"/agent", "web palette", "session/set_agent", "question", "in-band", "agent-change notice"}
 	for _, persona := range []subagent.Persona{plan, build} {
 		t.Run(persona.Name, func(t *testing.T) {
@@ -290,8 +290,8 @@ func TestModeDirective_NamesLeavingMechanismAndNotice(t *testing.T) {
 // directive is byte-identical across repeated builds — the directive is a
 // pure function of the sampled persona and mode.
 func TestModeDirective_ByteStableAcrossRuns(t *testing.T) {
-	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	plan, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 
 	for _, persona := range []subagent.Persona{build, plan} {
 		for _, readOnly := range []bool{false, true} {
@@ -314,7 +314,7 @@ func TestModeDirective_ByteStableAcrossRuns(t *testing.T) {
 // follows verbatim.
 func TestModeDirective_CustomIdentityAnchor(t *testing.T) {
 	custom := "BESPOKE ORCHESTRATOR PERSONA"
-	plan, _ := subagent.ResolvePersona(subagent.PlanPersonaName)
+	plan, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
 	s := &AgentSession{
 		mainPrompt:  custom + "\n\n## Environment\nOS: test",
 		identityEnd: len(custom),
@@ -385,7 +385,7 @@ func TestAxisAccessors(t *testing.T) {
 // an unset key resolves build (there is no process-level override branch
 // left to fall through), and a store is never consulted.
 func TestResolveSessionPersonaFor_FreshUnsetUsesBuild(t *testing.T) {
-	got := ResolveSessionPersonaFor(nil, "", &config.Config{})
+	got := ResolveSessionPersonaFor(nil, "", &config.Config{}, nil)
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("fresh resolution = %+v; want the built-in build persona", got)
 	}
@@ -413,7 +413,7 @@ func TestResolveReadOnlyMode(t *testing.T) {
 // labeled section; SetClientSystemPrompt mid-session reaches the next
 // build, and an empty value clears it.
 func TestModeDirective_ClientSystemPrompt(t *testing.T) {
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 	s := &AgentSession{mainPrompt: "BASE PROMPT BODY", persona: build}
 
 	if got := s.modeDirective(build); strings.Contains(got, "Client-provided instructions") {

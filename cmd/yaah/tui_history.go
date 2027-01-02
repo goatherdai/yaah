@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	agentcontext "github.com/goatherdai/yaah/internal/agent/context"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/tui"
 	"github.com/goatherdai/yaah/internal/types"
@@ -38,6 +39,12 @@ const toolErrorPrefix = "error: "
 // cards fall out of the archived carrier rows at their true positions and
 // nothing here has to know where a rollover happened.
 func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
+	return tuiHistoryFromMessagesWithRegistry(history, nil)
+}
+
+// tuiHistoryFromMessagesWithRegistry is tuiHistoryFromMessages resolving
+// delegate tool summaries against reg's role display names (nil = role id).
+func tuiHistoryFromMessagesWithRegistry(history []types.Message, reg *subagent.RoleRegistry) []tui.HistoryItem {
 	results := make(map[string]types.Message, len(history))
 	for _, m := range history {
 		if m.Role == "tool" && m.ToolCallID != "" {
@@ -98,7 +105,7 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 					Args: call.Function.Arguments,
 				}
 				res, ok := results[call.ID]
-				applyToolResult(&hc, res, ok)
+				applyToolResult(&hc, res, ok, reg)
 				item.ToolCalls = append(item.ToolCalls, hc)
 			}
 
@@ -123,7 +130,7 @@ func tuiHistoryFromMessages(history []types.Message) []tui.HistoryItem {
 // structurally, the turn ended before a result existed for that call. It
 // must not be replayed as an implied success, so it carries no duration and
 // no summary.
-func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
+func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool, reg *subagent.RoleRegistry) {
 	if !found {
 		hc.Interrupted = true
 		return
@@ -132,7 +139,7 @@ func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
 	hc.Duration = res.Duration
 	switch res.Outcome {
 	case types.ToolOutcomeOK:
-		hc.Summary = toolfmt.Summary(hc.Name, hc.Args, res.Content)
+		hc.Summary = toolfmt.Summary(reg, hc.Name, hc.Args, res.Content)
 	case types.ToolOutcomeError:
 		hc.Error = res.Content
 		// Set even when the content is empty — a refusal with no reason
@@ -153,7 +160,7 @@ func applyToolResult(hc *tui.HistoryToolCall, res types.Message, found bool) {
 		if strings.HasPrefix(res.Content, toolErrorPrefix) {
 			hc.Error = res.Content
 		} else {
-			hc.Summary = toolfmt.Summary(hc.Name, hc.Args, res.Content)
+			hc.Summary = toolfmt.Summary(reg, hc.Name, hc.Args, res.Content)
 		}
 	}
 }

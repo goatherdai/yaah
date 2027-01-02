@@ -12,6 +12,7 @@ import (
 	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/promptqueue"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -53,6 +54,8 @@ type View struct {
 	// fallbackAgents correlates sub-agent start/end events that lack an id.
 	fallbackAgents map[string][]string
 	fallbackSeq    atomic.Int64
+	// roleRegistry resolves sub-agent role display labels (nil = role id).
+	roleRegistry *subagent.RoleRegistry
 }
 
 // NewView creates a View ready to translate agent events.
@@ -62,6 +65,21 @@ func NewView() *View {
 		compactionOpen: make(map[string]string),
 		fallbackAgents: make(map[string][]string),
 	}
+}
+
+// SetRoleRegistry installs the registry sub-agent role labels resolve
+// against (nil resolves the role identifier fallback).
+func (v *View) SetRoleRegistry(reg *subagent.RoleRegistry) {
+	v.mu.Lock()
+	v.roleRegistry = reg
+	v.mu.Unlock()
+}
+
+// roleRegistrySnapshot reads the installed role registry under the lock.
+func (v *View) roleRegistrySnapshot() *subagent.RoleRegistry {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.roleRegistry
 }
 
 // EnableCompaction turns on ID-addressed compaction updates using next
@@ -345,7 +363,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		}
 		send(sessionID, update)
 	case *agent.SubAgentStartEvent:
-		label := toolfmt.SubagentRoleLabel(e.Role)
+		label := toolfmt.SubagentRoleLabel(v.roleRegistrySnapshot(), e.Role)
 		world := worldChunkSuffix(e.World, e.WorldDegraded, e.WorldReason)
 		title := text("Sub-agent %s: %s", label, truncate(e.Prompt, 80))
 		send(sessionID, ToolCallUpdate{
@@ -365,7 +383,7 @@ func (v *View) SendTo(sessionID string, send updateSender, evt agent.Event) {
 		// on start/end; a late correction to an in-progress call is not part
 		// of the ACP update vocabulary.
 	case *agent.SubAgentEndEvent:
-		label := toolfmt.SubagentRoleLabel(e.Role)
+		label := toolfmt.SubagentRoleLabel(v.roleRegistrySnapshot(), e.Role)
 		status := StatusCompleted
 		body := text("role: %s\nmodel: %s\nduration: %s", label, e.Model, e.Duration.Round(time.Millisecond))
 		if e.Error != "" {
@@ -627,6 +645,12 @@ func NewViewWithWrite(send updateSender, sessionID string) *ViewWithWrite {
 // HandleEvent implements agent.View.
 func (v *ViewWithWrite) HandleEvent(evt agent.Event) {
 	v.av.SendTo(v.sessionID, v.send, evt)
+}
+
+// SetRoleRegistry installs the registry sub-agent role labels resolve
+// against on the wrapped view.
+func (v *ViewWithWrite) SetRoleRegistry(reg *subagent.RoleRegistry) {
+	v.av.SetRoleRegistry(reg)
 }
 
 // EnableCompaction turns on ID-addressed compaction updates using next

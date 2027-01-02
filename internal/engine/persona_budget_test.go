@@ -166,7 +166,7 @@ func TestResolveOrchestratorBudget(t *testing.T) {
 // loop the session builds carries the resolved orchestrator budget,
 // and a zero-budget persona leaves today's limits unchanged.
 func TestLoopBuilderAppliesPersonaBudget(t *testing.T) {
-	buildPersona, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	buildPersona, _ := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 	tests := []struct {
 		name      string
 		cfg       *config.Config

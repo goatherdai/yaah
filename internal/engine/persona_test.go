@@ -26,10 +26,9 @@ func captureSlogWarnings(t *testing.T) func() string {
 	return func() string { return buf.String() }
 }
 
-// personaTestRegistry installs a registry with one primary-capable
-// persona ("planner", mode all) and one delegate-only role ("grunt"),
-// restoring the previous registry afterwards.
-func personaTestRegistry(t *testing.T) {
+// personaTestRegistry builds a registry with one primary-capable
+// persona ("planner", mode all) and one delegate-only role ("grunt").
+func personaTestRegistry(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	reg := subagent.NewRoleRegistry()
 	if err := reg.LoadBytes(map[string][]byte{
@@ -38,9 +37,7 @@ func personaTestRegistry(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
+	return reg
 }
 
 // TestResolveSessionPersona pins the D4 default-selection chain: unset
@@ -49,7 +46,7 @@ func personaTestRegistry(t *testing.T) {
 // missing name warns and falls back to build — the session is never
 // failed over this key.
 func TestResolveSessionPersona(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 
 	tests := []struct {
 		name           string
@@ -69,7 +66,7 @@ func TestResolveSessionPersona(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logs := captureSlogWarnings(t)
-			got := ResolveSessionPersona("agents.default.agent", tt.configured)
+			got := ResolveSessionPersona("agents.default.agent", tt.configured, reg)
 
 			if got.Persona.Name != tt.wantPersona {
 				t.Errorf("persona = %q, want %q", got.Persona.Name, tt.wantPersona)
@@ -96,8 +93,8 @@ func TestResolveSessionPersona(t *testing.T) {
 
 	t.Run("miss reasons distinguish typo from delegate-only", func(t *testing.T) {
 		logs := captureSlogWarnings(t)
-		ResolveSessionPersona("agents.default.agent", "grunt")
-		ResolveSessionPersona("agents.default.agent", "ghost")
+		ResolveSessionPersona("agents.default.agent", "grunt", reg)
+		ResolveSessionPersona("agents.default.agent", "ghost", reg)
 		logged := logs()
 		if !strings.Contains(logged, "reason=delegate-only") || !strings.Contains(logged, "configured=grunt") {
 			t.Errorf("delegate-only miss not labeled, log:\n%s", logged)
@@ -112,15 +109,11 @@ func TestResolveSessionPersona(t *testing.T) {
 // path: the built-ins still resolve, and a registry-only name falls
 // back to build.
 func TestResolveSessionPersonaWithoutRegistry(t *testing.T) {
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(nil)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
-
 	logs := captureSlogWarnings(t)
-	if got := ResolveSessionPersona("agents.default.agent", "plan"); got.Persona.Name != "plan" || got.Fallback {
+	if got := ResolveSessionPersona("agents.default.agent", "plan", nil); got.Persona.Name != "plan" || got.Fallback {
 		t.Errorf("plan without a registry = %+v, want the built-in persona", got)
 	}
-	if got := ResolveSessionPersona("agents.default.agent", "planner"); got.Persona.Name != "build" || !got.Fallback {
+	if got := ResolveSessionPersona("agents.default.agent", "planner", nil); got.Persona.Name != "build" || !got.Fallback {
 		t.Errorf("registry name without a registry = %+v, want fallback to build", got)
 	}
 	if logged := logs(); !strings.Contains(logged, "falling back") {
@@ -155,9 +148,9 @@ func personaResumeFixture(t *testing.T, id, persona, systemPrompt string) *memor
 	return db
 }
 
-// personaBudgetTestRegistry installs a registry whose planner persona
-// carries budget fields, restoring the previous registry afterwards.
-func personaBudgetTestRegistry(t *testing.T) {
+// personaBudgetTestRegistry builds a registry whose planner persona
+// carries budget fields.
+func personaBudgetTestRegistry(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	reg := subagent.NewRoleRegistry()
 	if err := reg.LoadBytes(map[string][]byte{
@@ -165,9 +158,7 @@ func personaBudgetTestRegistry(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
+	return reg
 }
 
 // resumeConfig is a config whose agents.default.agent names a
@@ -184,11 +175,11 @@ func resumeConfig() *config.Config {
 // the config default's, exactly as before the persona column existed —
 // and no store read happens even when one is handed in.
 func TestResolveSessionPersonaFor_Fresh(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 	logs := captureSlogWarnings(t)
 
 	cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: "planner"}}}
-	got := ResolveSessionPersonaFor(nil, "", cfg)
+	got := ResolveSessionPersonaFor(nil, "", cfg, reg)
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("fresh resolution = %+v; want the config default's planner persona", got)
 	}
@@ -203,11 +194,11 @@ func TestResolveSessionPersonaFor_Fresh(t *testing.T) {
 // reach the resolution. Budget and belt ride the same struct a fresh
 // session would have resolved, so the effects follow automatically.
 func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
-	personaBudgetTestRegistry(t)
+	reg := personaBudgetTestRegistry(t)
 	db := personaResumeFixture(t, "sess-p", "planner", "")
 	logs := captureSlogWarnings(t)
 
-	got := ResolveSessionPersonaFor(db, "sess-p", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-p", resumeConfig(), reg)
 	if got.Persona.Name != "planner" || got.Fallback || got.Configured != "planner" {
 		t.Fatalf("resume resolution = %+v; want the stored planner persona without fallback", got)
 	}
@@ -229,11 +220,11 @@ func TestResolveSessionPersonaFor_ResumeUsesStoredPersona(t *testing.T) {
 // and build's effects follow: a zero budget resolving to the config
 // defaults unchanged and an empty tools list leaving the belt untouched.
 func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 	db := personaResumeFixture(t, "sess-gone", "ghost", "")
 	logs := captureSlogWarnings(t)
 
-	got := ResolveSessionPersonaFor(db, "sess-gone", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-gone", resumeConfig(), reg)
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("resume resolution = %+v; want the build fallback for a missing stored persona", got)
 	}
@@ -256,11 +247,11 @@ func TestResolveSessionPersonaFor_ResumeMissingStoredPersona(t *testing.T) {
 // orchestrator. Reading "" as the config default instead would let a
 // later config change rewrite old sessions.
 func TestResolveSessionPersonaFor_ResumeLegacyRowIsBuild(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 	db := personaResumeFixture(t, "sess-legacy", "", "")
 	logs := captureSlogWarnings(t)
 
-	got := ResolveSessionPersonaFor(db, "sess-legacy", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-legacy", resumeConfig(), reg)
 	if got.Persona.Name != subagent.BuildPersonaName || got.Fallback {
 		t.Fatalf("legacy resume resolution = %+v; want the plain build persona", got)
 	}
@@ -276,14 +267,14 @@ func TestResolveSessionPersonaFor_ResumeLegacyRowIsBuild(t *testing.T) {
 // config default's own ("grunt" is delegate-only), the session today's
 // binary would have built.
 func TestResolveSessionPersonaFor_ResumeUnreadableStore(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 	db := personaResumeFixture(t, "sess-x", "planner", "")
 	if err := db.Close(); err != nil {
 		t.Fatalf("Close() error: %v", err)
 	}
 	logs := captureSlogWarnings(t)
 
-	got := ResolveSessionPersonaFor(db, "sess-x", resumeConfig())
+	got := ResolveSessionPersonaFor(db, "sess-x", resumeConfig(), reg)
 	if got.Persona.Name != subagent.BuildPersonaName || !got.Fallback {
 		t.Fatalf("unreadable-store resolution = %+v; want the config default's build fallback", got)
 	}
@@ -321,14 +312,14 @@ func TestResumeKeepsStoredPromptBytes(t *testing.T) {
 // rebuilds the base from the retained layers and must RE-APPLY the
 // suffix, not silently drop it.
 func TestSetPersonaPreservesToolGuidanceSuffix(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 
 	const guidance = "\n\n## Sub-agents\nDelegate independent subtasks to specialist sub-agents."
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, _ := reg.ResolvePersona(subagent.BuildPersonaName)
 
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end

@@ -13,6 +13,7 @@ import (
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/worldinfo"
@@ -237,6 +238,9 @@ type sseView struct {
 
 	// current todo state — updated by forwardCtrl; sent on SSE connect
 	todos []wireTodo
+
+	// roleRegistry resolves delegate tool labels (yaah-nkdc); nil = role id.
+	roleRegistry *subagent.RoleRegistry
 }
 
 // AcceptsEventsBetweenRuns reports that writes are mutex-guarded and can be
@@ -311,7 +315,7 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 		we = sseWireEvent{
 			Type: "tool.start", ToolID: e.ID, ToolKey: e.Key,
 			Name: e.Name, Args: e.Args,
-			Summary: toolStartSummary(e.Name, e.Args),
+			Summary: toolStartSummary(v.roleRegistry, e.Name, e.Args),
 		}
 	case *agent.ToolEndEvent:
 		we = sseWireEvent{
@@ -319,7 +323,7 @@ func (v *sseView) HandleEvent(evt agent.Event) {
 			Name: e.Name, Args: e.Args,
 			Result: e.Result, Ms: e.Duration.Milliseconds(), Error: e.Error,
 			Outcome: string(e.Outcome),
-			Summary: toolfmt.Summary(e.Name, e.Args, e.Result),
+			Summary: toolfmt.Summary(v.roleRegistry, e.Name, e.Args, e.Result),
 		}
 	case *agent.SubAgentStartEvent:
 		we = sseWireEvent{
@@ -707,7 +711,7 @@ var (
 
 // toolStartSummary returns a brief description of what a tool does,
 // based only on its name and arguments (before execution).
-func toolStartSummary(name, args string) string {
+func toolStartSummary(reg *subagent.RoleRegistry, name, args string) string {
 	switch name {
 	case "bash":
 		return args
@@ -734,7 +738,7 @@ func toolStartSummary(name, args string) string {
 	case "delegate":
 		role := toolfmt.MatchJSONField(args, "role")
 		desc := toolfmt.MatchJSONField(args, "description")
-		return toolfmt.SubagentLabel(role, desc)
+		return toolfmt.SubagentLabel(reg, role, desc)
 	}
 	return ""
 }

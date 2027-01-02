@@ -164,24 +164,15 @@ func TestWarnOnInertRequireReversible(t *testing.T) {
 // isolation supervision promises or buy a world for a dispatch that cannot
 // write.
 func TestWireLaneRoutingMutability(t *testing.T) {
-	reg := subagent.DefaultRegistry()
-	if reg == nil || len(reg.Names()) == 0 {
-		// The meaningful half of this test — the role→lane/mutability
-		// agreement loop — must not depend on suite ordering (review L-r5):
-		// when no registry is installed, install a deterministic fixture for
-		// this test's duration and restore the previous global afterwards.
-		prev := subagent.DefaultRegistry()
-		fx := subagent.NewRoleRegistry()
-		if err := fx.LoadBytes(map[string][]byte{
-			"report-mutating.md":   []byte("---\noutput: report\ntools: [read, bash]\n---\nbody"),
-			"report-readonly.md":   []byte("---\noutput: report\ntools: [read, grep, glob]\n---\nbody"),
-			"unmarked-mutating.md": []byte("---\ntools: [read, write]\n---\nbody"),
-		}); err != nil {
-			t.Fatalf("load fixture registry: %v", err)
-		}
-		subagent.SetDefaultRoleRegistry(fx)
-		t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
-		reg = fx
+	// A deterministic fixture registry for the role→lane/mutability
+	// agreement loop (no process-wide state involved).
+	reg := subagent.NewRoleRegistry()
+	if err := reg.LoadBytes(map[string][]byte{
+		"report-mutating.md":   []byte("---\noutput: report\ntools: [read, bash]\n---\nbody"),
+		"report-readonly.md":   []byte("---\noutput: report\ntools: [read, grep, glob]\n---\nbody"),
+		"unmarked-mutating.md": []byte("---\ntools: [read, write]\n---\nbody"),
+	}); err != nil {
+		t.Fatalf("load fixture registry: %v", err)
 	}
 
 	taskTool := &tools.DelegateTool{}

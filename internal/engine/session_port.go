@@ -19,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/control"
 	"github.com/goatherdai/yaah/internal/mcp"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/worldinfo"
 )
@@ -65,6 +66,11 @@ type Session interface {
 	Mode() string
 	// PersonaName reports the persona the session runs as.
 	PersonaName() string
+	// RoleRegistry returns this session's own role registry — the roles its
+	// dispatch path uses and the persona/role view every surface renders. It
+	// may be nil on a session built without one; every reader treats nil as
+	// "no registry" (the zero role profile, the shipped built-in personas).
+	RoleRegistry() *subagent.RoleRegistry
 	// WorldStatus reports the session's workspace and dispatch-world posture
 	// for display. The zero value means it was never derived; surfaces hide
 	// the World section in that case.

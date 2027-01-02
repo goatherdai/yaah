@@ -155,9 +155,6 @@ func TestBuildRoleRegistryReloadsInPlace(t *testing.T) {
 //     default, which after the cross-session union was removed holds only the
 //     last-built session's roles.
 func TestSessionRegistryReachesTheDispatchWiring(t *testing.T) {
-	saved := subagent.DefaultRegistry()
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
-
 	// Project A defines a report role; project B defines nothing.
 	dirA := sessionRoleDirWith(t, "report-role", reportRoleContent)
 	dirB := t.TempDir()
@@ -176,15 +173,6 @@ func TestSessionRegistryReachesTheDispatchWiring(t *testing.T) {
 	}
 	if regA.RoleMutatesWorkspace(role) {
 		t.Error("a read-only report role must not be reported as workspace-mutating")
-	}
-
-	// Install session B's registry process-wide, the way a second session in
-	// the same process leaves the default. The global now answers for B, not
-	// A — exactly the state that misrouted earlier sessions while the dispatch
-	// wiring read it.
-	subagent.SetDefaultRoleRegistry(regB)
-	if got := subagent.DispatchLaneFor(role); got != subagent.LaneRetainedProposal {
-		t.Fatalf("process-wide lane for session A's role = %q, want %q (B is installed)", got, subagent.LaneRetainedProposal)
 	}
 
 	// (b) A session-shaped delegate tool: the retained runtime it builds must

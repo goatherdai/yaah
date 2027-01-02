@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/subagent"
 )
 
 // personaListLines renders the /agents listing: one line per
@@ -27,7 +26,7 @@ import (
 func (s *AgentSession) personaListLines() []string {
 	current := s.PersonaName()
 	lines := []string{"agent personas — /agent <name> switches this session (next run):"}
-	for _, p := range subagent.Personas() {
+	for _, p := range s.roleRegistry.Personas() {
 		line := fmt.Sprintf("  %s — %s", p.Name, p.Description)
 		if p.Name == current {
 			line += "  (this session)"

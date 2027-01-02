@@ -92,7 +92,7 @@ func startREPL() error {
 	// REPL's stdin scan stays blocked; the wake turn writes to the terminal
 	// view installed here, and each user prompt replaces it. The requester
 	// policy is the driver's, not the session's.
-	sess.SetView(newTerminalView())
+	sess.SetView(newTerminalView(sess.RoleRegistry()))
 	if sess.IdleWakeTurnsEnabled() {
 		sess.SetWakeTurnRequester(sess.StartWakeTurn)
 	} else {
@@ -158,7 +158,7 @@ func startREPL() error {
 			slog.Warn("could not save history", "err", err)
 		}
 
-		tv := newTerminalView()
+		tv := newTerminalView(sess.RoleRegistry())
 		tv.start()
 		sess.SetView(tv)
 		response, streamed, err := sess.RunPrompt(context.Background(), input)

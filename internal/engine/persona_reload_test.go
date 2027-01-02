@@ -21,30 +21,20 @@ import (
 	"github.com/goatherdai/yaah/internal/subagent"
 )
 
-// saveDefaultRoleRegistry restores whatever registry was installed
-// before the test, so a reload-driven test cannot leak its registry
-// into later tests in the package.
-func saveDefaultRoleRegistry(t *testing.T) {
-	t.Helper()
-	saved := subagent.DefaultRegistry()
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
-}
-
-// reloadPersonaRegistry rebuilds the registry through the same
+// reloadPersonaRegistry rebuilds a fresh registry through the same
 // funnel both reload triggers use: the role tool's mutations go through
 // SubAgentRoleResolver.ReloadRoles and the REPL's /reload-roles calls
 // RoleRegistry.Reload — one in-place rebuild either way (yaah-1000).
-func reloadPersonaRegistry(t *testing.T, dir string) {
+// It returns the registry it built, so the caller resolves personas
+// against it explicitly.
+func reloadPersonaRegistry(t *testing.T, dir string) *subagent.RoleRegistry {
 	t.Helper()
-	// The reload targets a session's OWN registry (yaah-1000); the CLI install
-	// point then publishes it as the process-wide default, which is what
-	// ResolveSessionPersona and Personas read for the next session.
 	reg := subagent.NewRoleRegistry()
 	resolver := runner.SubAgentRoleResolver{Reg: reg}
 	if err := resolver.ReloadRoles(runner.BuiltinRoleFiles(), []string{dir}); err != nil {
 		t.Fatalf("ReloadRoles: %v", err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
+	return reg
 }
 
 // writePersonaRoleFile writes one role file into the reload dir.
@@ -66,12 +56,11 @@ func personaNamed(personas []subagent.Persona, name string) bool {
 // (and lists it in Personas), a delegate-only file registers without
 // becoming a persona, and deleting the file drops it again.
 func TestRoleReloadRefreshesPersonaResolutionForNewSessions(t *testing.T) {
-	saveDefaultRoleRegistry(t)
 	dir := t.TempDir()
 
 	// Before the file exists: planner is missing.
-	reloadPersonaRegistry(t, dir)
-	if _, ok := subagent.ResolvePersona("planner"); ok {
+	reg := reloadPersonaRegistry(t, dir)
+	if _, ok := reg.ResolvePersona("planner"); ok {
 		t.Fatal("planner resolved before its role file existed")
 	}
 
@@ -86,12 +75,12 @@ description: plans changes
 ---
 plan body
 `)
-	reloadPersonaRegistry(t, dir)
-	sp := ResolveSessionPersona("agents.default.agent", "planner")
+	reg = reloadPersonaRegistry(t, dir)
+	sp := ResolveSessionPersona("agents.default.agent", "planner", reg)
 	if sp.Fallback || sp.Persona.Name != "planner" {
 		t.Fatalf("ResolveSessionPersona(planner) after add = %+v, want the planner persona", sp)
 	}
-	if !personaNamed(subagent.Personas(), "planner") {
+	if !personaNamed(reg.Personas(), "planner") {
 		t.Error("Personas() after add does not list planner")
 	}
 
@@ -104,8 +93,8 @@ description: does work
 ---
 work body
 `)
-	reloadPersonaRegistry(t, dir)
-	if _, ok := subagent.ResolvePersona("grunt"); ok {
+	reg = reloadPersonaRegistry(t, dir)
+	if _, ok := reg.ResolvePersona("grunt"); ok {
 		t.Error("grunt (mode subagent) resolved as a persona")
 	}
 
@@ -113,12 +102,12 @@ work body
 	if err := os.Remove(filepath.Join(dir, "planner.md")); err != nil {
 		t.Fatalf("removing planner.md: %v", err)
 	}
-	reloadPersonaRegistry(t, dir)
-	sp = ResolveSessionPersona("agents.default.agent", "planner")
+	reg = reloadPersonaRegistry(t, dir)
+	sp = ResolveSessionPersona("agents.default.agent", "planner", reg)
 	if !sp.Fallback || sp.Persona.Name != subagent.BuildPersonaName {
 		t.Fatalf("ResolveSessionPersona(planner) after delete = %+v, want fallback to build", sp)
 	}
-	if personaNamed(subagent.Personas(), "planner") {
+	if personaNamed(reg.Personas(), "planner") {
 		t.Error("Personas() after delete still lists planner")
 	}
 }
@@ -130,7 +119,6 @@ work body
 // underneath it and the registry reloaded. A session built after the
 // reload resolves the new values; the running one does not change.
 func TestSessionPersonaFixedAcrossRoleReload(t *testing.T) {
-	saveDefaultRoleRegistry(t)
 	dir := t.TempDir()
 	writePersonaRoleFile(t, filepath.Join(dir, "planner.md"), `---
 name: Planner
@@ -142,9 +130,9 @@ description: plans changes
 ---
 plan body
 `)
-	reloadPersonaRegistry(t, dir)
+	reg := reloadPersonaRegistry(t, dir)
 
-	built := ResolveSessionPersona("agents.default.agent", "planner")
+	built := ResolveSessionPersona("agents.default.agent", "planner", reg)
 	s := &AgentSession{cfg: &config.Config{}, persona: built.Persona}
 	personaBefore := s.persona
 	budgetBefore := ResolveOrchestratorBudget(s.cfg, s.persona)
@@ -162,10 +150,10 @@ description: plans changes
 ---
 plan body
 `)
-	reloadPersonaRegistry(t, dir)
+	reg = reloadPersonaRegistry(t, dir)
 
 	// A session built NOW resolves the new values.
-	fresh := ResolveSessionPersona("agents.default.agent", "planner")
+	fresh := ResolveSessionPersona("agents.default.agent", "planner", reg)
 	if fresh.Fallback || fresh.Persona.MaxLoopCycles != 7 || fresh.Persona.MaxToolTurns != 3 {
 		t.Fatalf("session built after reload = %+v, want the edited budgets 7/3", fresh)
 	}
@@ -196,7 +184,6 @@ plan body
 // and states the next-session-only rule, so the user can see what the
 // next session will pick up and knows the current session is untouched.
 func TestReloadRolesReportsPersonaView(t *testing.T) {
-	saveDefaultRoleRegistry(t)
 	ch := make(chan control.Msg, 8)
 	s := &AgentSession{cwd: t.TempDir(), ctrlCh: ch, roleRegistry: subagent.NewRoleRegistry()}
 	s.ReloadRoles()

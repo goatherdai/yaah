@@ -20,7 +20,7 @@ func TestFormat_NoRunning(t *testing.T) {
 	th := colors.NewDarkTheme()
 	blocks := []*subagent.Block{
 		func() *subagent.Block {
-			b := subagent.New("sa-1", "developer", "task")
+			b := subagent.New(nil, "sa-1", "developer", "task")
 			b.Complete()
 			return b
 		}(),
@@ -37,7 +37,7 @@ func TestFormat_NoRunning(t *testing.T) {
 // made the pane grow beyond two rows.
 func TestFormat_TwoStructuredRows(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("rt-1", "functional-reviewer", "Independent pass 1/5:\n--- a/x.go\n+++ b/x.go")
+	b := subagent.New(nil, "rt-1", "functional-reviewer", "Independent pass 1/5:\n--- a/x.go\n+++ b/x.go")
 	b.SetModel("deepseek/deepseek-v4-flash")
 	out := Format([]*subagent.Block{b}, &th)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
@@ -60,7 +60,7 @@ func TestFormat_TwoStructuredRows(t *testing.T) {
 
 func TestFormat_ModelPlaceholderUntilResolved(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("rt-1", "functional-reviewer", "pass")
+	b := subagent.New(nil, "rt-1", "functional-reviewer", "pass")
 	out := Format([]*subagent.Block{b}, &th)
 	if !strings.Contains(out, "model: "+modelPlaceholder) {
 		t.Errorf("unresolved model should show a placeholder, got %q", out)
@@ -74,7 +74,7 @@ func TestFormat_ModelPlaceholderUntilResolved(t *testing.T) {
 
 func TestFormat_ModelCannotAddARow(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("rt-1", "functional-reviewer", "pass")
+	b := subagent.New(nil, "rt-1", "functional-reviewer", "pass")
 	b.SetModel("odd\nmodel")
 	out := Format([]*subagent.Block{b}, &th)
 	if strings.Count(out, "\n") != 2 {
@@ -87,8 +87,8 @@ func TestFormat_ModelCannotAddARow(t *testing.T) {
 
 func TestFormat_MultipleRunning(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b1 := subagent.New("sa-1", "developer", "fix bug A")
-	b2 := subagent.New("sa-2", "tester", "test feature")
+	b1 := subagent.New(nil, "sa-1", "developer", "fix bug A")
+	b2 := subagent.New(nil, "sa-2", "tester", "test feature")
 	b1.SetModel("model-a")
 	b2.SetModel("model-b")
 	out := Format([]*subagent.Block{b1, b2}, &th)
@@ -102,10 +102,10 @@ func TestFormat_MultipleRunning(t *testing.T) {
 
 func TestFormat_MixedStates(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b1 := subagent.New("sa-1", "developer", "running task")
-	b2 := subagent.New("sa-2", "tester", "done task")
+	b1 := subagent.New(nil, "sa-1", "developer", "running task")
+	b2 := subagent.New(nil, "sa-2", "tester", "done task")
 	b2.Complete()
-	b3 := subagent.New("sa-3", "checker", "error task")
+	b3 := subagent.New(nil, "sa-3", "checker", "error task")
 	b3.Fail()
 	out := Format([]*subagent.Block{b1, b2, b3}, &th)
 	if !strings.Contains(out, b1.DisplayName()) {
@@ -118,7 +118,7 @@ func TestFormat_MixedStates(t *testing.T) {
 
 func TestFormat_ContainsDisplayName(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("sa-1", "developer", "fix bug")
+	b := subagent.New(nil, "sa-1", "developer", "fix bug")
 	out := Format([]*subagent.Block{b}, &th)
 	name := b.DisplayName()
 	if !strings.Contains(out, name) {
@@ -128,7 +128,7 @@ func TestFormat_ContainsDisplayName(t *testing.T) {
 
 func TestFormat_AdvancesWithSpinner(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("sa-1", "developer", "fix bug")
+	b := subagent.New(nil, "sa-1", "developer", "fix bug")
 	first := Format([]*subagent.Block{b}, &th)
 	b.AdvanceSpinner()
 	second := Format([]*subagent.Block{b}, &th)
@@ -141,7 +141,7 @@ func TestFormat_AdvancesWithSpinner(t *testing.T) {
 // the start event carries ("worktree", a degraded form) renders beside the role.
 func TestFormat_WorldLabel(t *testing.T) {
 	th := colors.NewDarkTheme()
-	b := subagent.New("sa-1", "developer", "fix the bug")
+	b := subagent.New(nil, "sa-1", "developer", "fix the bug")
 	b.SetWorld("worktree")
 	out := Format([]*subagent.Block{b}, &th)
 	if !strings.Contains(out, "worktree") {

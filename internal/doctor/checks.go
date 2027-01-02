@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/termcolor"
 )
 
@@ -20,6 +21,9 @@ type Check struct {
 // that was previously passed via package-level globals.
 type Options struct {
 	DirectiveOverrides []string
+	// RoleRegistry is the CLI's per-cwd role registry, used by the per-role
+	// dispatch-world checks. Nil resolves the zero profile (proposal lane).
+	RoleRegistry *subagent.RoleRegistry
 }
 
 // useColor is the doctor's view of the shared ANSI decision. It is a function
@@ -40,7 +44,7 @@ func RunChecks(opts Options) []Check {
 		CheckSubAgents(cfg, cfgErr),
 		CheckSupervisor(cfg, cfgErr),
 		CheckContainment(cfg, cfgErr),
-		CheckDispatchWorld(cfg, cfgErr),
+		CheckDispatchWorld(cfg, cfgErr, opts.RoleRegistry),
 		CheckWorkUnitRepos(cfg, cfgErr),
 		CheckWorkspace(cfg, cfgErr),
 		CheckFallback(cfg, cfgErr),

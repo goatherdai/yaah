@@ -16,11 +16,9 @@ func TestPersonaBudgetFields(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
 	t.Run("registry persona carries the file budgets", func(t *testing.T) {
-		p, ok := ResolvePersona("boss")
+		p, ok := reg.ResolvePersona("boss")
 		if !ok {
 			t.Fatal("boss did not resolve as a persona")
 		}
@@ -31,7 +29,7 @@ func TestPersonaBudgetFields(t *testing.T) {
 
 	t.Run("built-ins carry no constraint", func(t *testing.T) {
 		for _, name := range []string{BuildPersonaName, PlanPersonaName} {
-			p, ok := ResolvePersona(name)
+			p, ok := reg.ResolvePersona(name)
 			if !ok {
 				t.Fatalf("%s did not resolve", name)
 			}

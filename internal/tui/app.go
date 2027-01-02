@@ -8,6 +8,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/goatherdai/yaah/internal/control"
+	rolepkg "github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/todo"
 	"github.com/goatherdai/yaah/internal/tui/colors"
 	"github.com/goatherdai/yaah/internal/tui/components/activity"
@@ -104,6 +105,11 @@ type App struct {
 	// before the TUI reads it. Set before Run by the driver and read-only
 	// afterwards, so it needs no locking.
 	spillRoot string
+
+	// roleRegistry is the session's own role registry (yaah-nkdc): sub-agent
+	// rows and delegate tool labels resolve display names against it; nil
+	// resolves the role identifier fallback. Set before Run, read-only after.
+	roleRegistry *rolepkg.RoleRegistry
 
 	// Hooks is the driver contract; see DriverHooks.
 	Hooks DriverHooks
@@ -412,6 +418,10 @@ func (t *App) SetMode(mode string) {
 	t.lastMode = mode
 	t.renderInfoPane()
 }
+
+// SetRoleRegistry installs the role registry sub-agent rows and delegate
+// tool labels resolve display names against (nil = role identifier fallback).
+func (t *App) SetRoleRegistry(reg *rolepkg.RoleRegistry) { t.roleRegistry = reg }
 
 // SetCwd populates the info pane's working-directory row. Must be called
 // before Run(); the path is read by renderInfoPane from the UI thread.

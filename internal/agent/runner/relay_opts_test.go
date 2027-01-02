@@ -30,7 +30,7 @@ func TestBuildSubAgentRegistry_RelayBoundToTheDispatchAddress(t *testing.T) {
 	initTestRoles(t)
 	bus := coop.NewBus()
 	addr := bus.Join("developer")
-	profile := subagent.RoleProfileFor("developer")
+	profile := testRoles().ProfileFor("developer")
 	if !profileWantsRelay(profile) {
 		t.Fatalf("the developer role no longer opts in to the relay; tools = %v", profile.Tools)
 	}
@@ -58,7 +58,7 @@ func TestBuildSubAgentRegistry_RelayBoundToTheDispatchAddress(t *testing.T) {
 // bus, no tool, exactly the pre-cny5 registry.
 func TestBuildSubAgentRegistry_NoRelayWithoutTheArm(t *testing.T) {
 	initTestRoles(t)
-	reg, _, err := buildSubAgentRegistry(relayOpts(nil, ""), subagent.RoleProfileFor("developer"), "developer", 0, t.TempDir())
+	reg, _, err := buildSubAgentRegistry(relayOpts(nil, ""), testRoles().ProfileFor("developer"), "developer", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestSubAgentSysPromptNamesTheRelayAddress(t *testing.T) {
 	initTestRoles(t)
 	bus := coop.NewBus()
 	addr := bus.Join("developer")
-	profile := subagent.RoleProfileFor("developer")
+	profile := testRoles().ProfileFor("developer")
 	got := buildSubAgentSysPrompt(relayOpts(bus, addr), "developer", profile, false, "", nil)
 	if !strings.Contains(got, addr) {
 		t.Fatalf("the sub-agent prompt does not name its relay address %q", addr)

@@ -222,7 +222,7 @@ w`),
 	}
 }
 
-func TestSetDefaultRoleRegistry(t *testing.T) {
+func TestRoleRegistryProfileAndGuidance(t *testing.T) {
 	reg := NewRoleRegistry()
 	reg.LoadBytes(map[string][]byte{
 		"tester.md": []byte(`---
@@ -232,25 +232,23 @@ timeout: 30
 ---
 Test guidance.`),
 	})
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
-	// ProfileFor should now use the registry.
-	p := RoleProfileFor(SubAgentRole("tester"))
+	// ProfileFor should use this registry.
+	p := reg.ProfileFor(SubAgentRole("tester"))
 	if len(p.Tools) != 1 || p.Tools[0] != "read" {
-		t.Errorf("global registry not used: %v", p.Tools)
+		t.Errorf("registry profile: %v", p.Tools)
 	}
 
 	// Guidance too.
-	if g := RoleGuidance(SubAgentRole("tester")); !strings.Contains(g, "Test guidance") {
-		t.Errorf("global registry guidance: %q", g)
+	if g := reg.Guidance(SubAgentRole("tester")); !strings.Contains(g, "Test guidance") {
+		t.Errorf("registry guidance: %q", g)
 	}
 
-	// With no registry set, every role resolves to the zero-value
-	// profile — there is no legacy default role anymore.
-	SetDefaultRoleRegistry(nil)
-	if p := RoleProfileFor(SubAgentRole("tester")); len(p.Tools) != 0 {
-		t.Errorf("no registry: expected zero-value profile, got %v", p.Tools)
+	// A nil registry resolves every role to the zero-value profile — there is
+	// no legacy default role.
+	var nilReg *RoleRegistry
+	if p := nilReg.ProfileFor(SubAgentRole("tester")); len(p.Tools) != 0 {
+		t.Errorf("nil registry: expected zero-value profile, got %v", p.Tools)
 	}
 }
 

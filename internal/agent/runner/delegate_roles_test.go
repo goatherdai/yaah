@@ -133,9 +133,6 @@ func TestRoleDescriptionsForExcludesPrimaryOnlyRoles(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	defer subagent.SetDefaultRoleRegistry(nil)
-
 	descs := RoleDescriptionsFor(reg, []string{"boss", "work", "flex", "base"})
 	if _, ok := descs["boss"]; ok {
 		t.Errorf("primary-only role leaked into role descriptions: %v", descs)

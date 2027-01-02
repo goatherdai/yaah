@@ -314,7 +314,7 @@ func TestBuildMainPrompt_DefaultIdentityByteCompat(t *testing.T) {
 	// The persona a default session binds, resolved the way wiring does
 	// (after buildWorkspace rebuilds the registry). Its body is empty, so
 	// the persona layer must be omitted entirely.
-	p, ok := subagent.ResolvePersona(subagent.BuildPersonaName)
+	p, ok := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 	if !ok {
 		t.Fatal("the built-in build persona must resolve")
 	}

@@ -503,11 +503,11 @@ Role iteration limits above the delegate schema's hard ceiling of 100 resolve
 to 100 (`budget.SchemaMaxIterations`). The schema clamps per-call `max_turns`
 to 1–50; final resolution bounds turns by the iteration ceiling, not by 50.
 
-There is no default role and no full-tools fallback. `RoleProfileFor(role)`
-reads from the global `RoleRegistry` installed at startup via
-`SetDefaultRoleRegistry`. Unknown roles return the zero-value profile; a
-tool-less profile is valid. `delegate` rejects unknown role names when the
-registry-supplied role list is available.
+There is no default role and no full-tools fallback.
+`(r *RoleRegistry).ProfileFor(role)` reads from the caller's threaded
+registry (there is no process-global registry). Unknown roles return the
+zero-value profile; a tool-less profile is valid. `delegate` rejects unknown
+role names when the registry-supplied role list is available.
 
 ### RoleRegistry
 
@@ -530,9 +530,14 @@ Built-in roles are embedded via `//go:embed roles/*.md` in `internal/prompts/pro
 
 **Parsing: `parseRoleFile`** splits the markdown at the first `---\n...\n---` YAML frontmatter block, unmarshals the YAML portion into `RoleDef`, and stores the remaining markdown in `Body`. It returns an error on missing or unterminated frontmatter.
 
-**Atomic installation:**
+**Construction and threading:**
 
-`SetDefaultRoleRegistry` stores the loaded registry in a package-level `atomic.Pointer[RoleRegistry]` in `role.go`. `RoleProfileFor` and `RoleGuidance` read from this pointer; when it's `nil` (e.g. in unit tests), or the role is unknown, they return the zero-value `RoleProfile` / empty string.
+There is no process-global registry. A `RoleRegistry` is constructed per
+session (built-ins plus discovered user roles) and threaded explicitly
+through the loop, runner, dispatch, doctor, and view layers. Its methods
+(`ProfileFor`, `Guidance`, `Names`, `Personas`, `DelegatableRole`,
+`DispatchLaneFor`, `RoleMutatesWorkspace`) return the zero-value profile,
+empty string, or safe defaults when a role is unknown.
 
 **Key methods:**
 

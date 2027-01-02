@@ -253,13 +253,13 @@ func buildApprovalConfigOptions(current string) SessionConfigOption {
 // session's current state, so every advertisement — session/new,
 // session/load, and the echoes a set_config_option reply recomputes —
 // agrees by construction.
-func buildSessionConfigOptions(catalog []ModelOption, provider, model, personaName string, readOnly bool, approval, reasoning string) []SessionConfigOption {
+func buildSessionConfigOptions(catalog []ModelOption, personas []subagent.Persona, provider, model, personaName string, readOnly bool, approval, reasoning string) []SessionConfigOption {
 	mode := SessionModeBuild
 	if readOnly {
 		mode = SessionModePlan
 	}
 	out := []SessionConfigOption{
-		buildAgentConfigOptions(subagent.Personas(), personaName),
+		buildAgentConfigOptions(personas, personaName),
 		buildModeConfigOptions(mode),
 		buildApprovalConfigOptions(approval),
 		buildReasoningConfigOptions(reasoning),

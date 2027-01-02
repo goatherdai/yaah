@@ -15,7 +15,7 @@ import (
 // report: grump and goat-joke-teller role files WITHOUT a mode key (the
 // parity W3 default makes them primary-capable personas), plus the
 // built-ins.
-func sceneTestRegistry(t *testing.T) {
+func sceneTestRegistry(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
@@ -31,8 +31,7 @@ func sceneTestRegistry(t *testing.T) {
 	if err := reg.LoadDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
+	return reg
 }
 
 // TestDoubleSwitchStateRebinding is the double-switch STATE guard: two
@@ -42,12 +41,12 @@ func sceneTestRegistry(t *testing.T) {
 // model-behavior drift the supersession clause answers); it pins that
 // session state follows every pick.
 func TestDoubleSwitchStateRebinding(t *testing.T) {
-	sceneTestRegistry(t)
+	reg := sceneTestRegistry(t)
 
-	build, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, _ := reg.ResolvePersona(subagent.BuildPersonaName)
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end
@@ -108,16 +107,14 @@ func TestReplacePersonaRebindsIdentityAndAnchor(t *testing.T) {
 	if err := reg.LoadDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
 
-	build, ok := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, ok := reg.ResolvePersona(subagent.BuildPersonaName)
 	if !ok {
 		t.Fatal("the built-in build persona must resolve")
 	}
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, end := prompts.BuildMarked(layers)
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.promptLayers = layers
 	s.systemPrompt = sys
 	s.identityEnd = end
@@ -175,16 +172,14 @@ func TestReplacePersonaTransitionsAndModeDirective(t *testing.T) {
 	if err := reg.LoadDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
 
-	build, ok := subagent.ResolvePersona(subagent.BuildPersonaName)
+	build, ok := reg.ResolvePersona(subagent.BuildPersonaName)
 	if !ok {
 		t.Fatal("the built-in build persona must resolve")
 	}
 	layers := prompts.Layers{Identity: prompts.IdentityPrompt}
 	sys, constructionEnd := prompts.BuildMarked(layers)
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.opts = SessionOptions{DirectiveOverrides: []string{"always run tests"}}
 	s.promptLayers = layers
 	s.systemPrompt = sys
@@ -287,10 +282,8 @@ func TestResumeSessionSwitchToReplaceSplicesIdentity(t *testing.T) {
 	if err := reg.LoadDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
 
-	grump, ok := subagent.ResolvePersona("grump")
+	grump, ok := reg.ResolvePersona("grump")
 	if !ok {
 		t.Fatal("the layer persona must resolve")
 	}
@@ -298,7 +291,7 @@ func TestResumeSessionSwitchToReplaceSplicesIdentity(t *testing.T) {
 	const storedTail = "## Environment\nstored environment bytes\n\n## Memory\nstored memory snapshot"
 	stored := strings.TrimSpace(prompts.IdentityPrompt) + "\n\n" + prompts.PersonaGuidanceBlock(grumpLayer) + "\n\n" + storedTail
 
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.opts = SessionOptions{ResumeSessionID: "sess-resumed", DirectiveOverrides: []string{"always run tests"}}
 	s.promptLayers = prompts.Layers{Identity: prompts.IdentityPrompt} // retained layers describe TODAY, not the stored prompt
 	s.promptMemory = prompts.MemoryGuidance{}                         // resumed sessions get no fresh guidance block
@@ -344,11 +337,8 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 
-	grump, ok := subagent.ResolvePersona("grump")
+	grump, ok := reg.ResolvePersona("grump")
 	if !ok {
 		t.Fatal("the layer persona must resolve")
 	}
@@ -357,7 +347,7 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 	// The pre-frame render: the body layer sits bare after the anchor.
 	stored := strings.TrimSpace(prompts.IdentityPrompt) + "\n\n" + legacyBody + "\n\n" + storedTail
 
-	s := &AgentSession{cfg: &config.Config{}}
+	s := &AgentSession{cfg: &config.Config{}, roleRegistry: reg}
 	s.opts = SessionOptions{ResumeSessionID: "sess-legacy"}
 	s.promptLayers = prompts.Layers{Identity: prompts.IdentityPrompt}
 	s.promptMemory = prompts.MemoryGuidance{}
@@ -395,12 +385,12 @@ func TestResumeSwitchStripsLegacyBareBodyLayer(t *testing.T) {
 // system prompt stands — otherwise the prompt keeps describing the tool set
 // the session just left, or stays silent about a narrowing it did apply.
 func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
-	personaBudgetTestRegistry(t)
-	planner, ok := subagent.ResolvePersona("planner")
+	reg := personaBudgetTestRegistry(t)
+	planner, ok := reg.ResolvePersona("planner")
 	if !ok {
 		t.Fatal("planner must resolve")
 	}
-	full, ok := subagent.ResolvePersona("build")
+	full, ok := reg.ResolvePersona("build")
 	if !ok {
 		t.Fatal("build must resolve")
 	}
@@ -421,6 +411,7 @@ func TestBailOutSwitchReseatsBeltNote(t *testing.T) {
 	bailOutSession := func(current subagent.Persona) *AgentSession {
 		s := &AgentSession{
 			cfg:            &config.Config{},
+			roleRegistry:   reg,
 			promptGuidance: guidance,
 			persona:        current,
 			systemPrompt:   stored,

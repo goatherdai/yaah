@@ -34,26 +34,26 @@ type SessionPersona struct {
 }
 
 // ResolveSessionPersona applies the D4 selection chain to the persona
-// name a session resolves against: unset falls through to the built-in
-// "build" persona; a name that resolves through the persona view wins;
-// anything else warns and falls back to "build". source names where
+// name a session resolves against, using reg — the session's own role
+// registry (nil resolves the built-ins only): unset falls through to the
+// built-in "build" persona; a name that resolves through the persona view
+// wins; anything else warns and falls back to "build". source names where
 // the name came from — "agents.default.agent" on a fresh session, the
 // session's stored persona on resume — so the fallback warning is
 // truthful about the origin. Must run after the session's role registry
-// is rebuilt (buildWorkspace) — it resolves against whatever the
-// process-wide registry holds at that moment.
-func ResolveSessionPersona(source, configured string) SessionPersona {
+// is built, and resolves against that registry.
+func ResolveSessionPersona(source, configured string, reg *subagent.RoleRegistry) SessionPersona {
 	name := strings.TrimSpace(configured)
 	if name == "" {
-		p, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+		p, _ := reg.ResolvePersona(subagent.BuildPersonaName)
 		return SessionPersona{Persona: p}
 	}
-	if p, ok := subagent.ResolvePersona(name); ok {
+	if p, ok := reg.ResolvePersona(name); ok {
 		return SessionPersona{Persona: p, Configured: name}
 	}
 	slog.Warn(source+": not a primary-capable persona; falling back to the default build persona",
-		"configured", name, "reason", subagent.PersonaMissReason(name))
-	p, _ := subagent.ResolvePersona(subagent.BuildPersonaName)
+		"configured", name, "reason", reg.PersonaMissReason(name))
+	p, _ := reg.ResolvePersona(subagent.BuildPersonaName)
 	return SessionPersona{Persona: p, Configured: name, Fallback: true}
 }
 
@@ -76,14 +76,14 @@ func ResolveSessionPersona(source, configured string) SessionPersona {
 // restore is a fidelity feature, not a gate. A stored name that no
 // longer resolves lands on build through ResolveSessionPersona's
 // warn+fallback, exactly as a bad config default would.
-func ResolveSessionPersonaFor(db *memory.DB, resumeSessionID string, cfg *config.Config) SessionPersona {
+func ResolveSessionPersonaFor(db *memory.DB, resumeSessionID string, cfg *config.Config, reg *subagent.RoleRegistry) SessionPersona {
 	name := cfg.Agent.Default.Agent
 	source := "agents.default.agent"
 	if resumeSessionID != "" {
 		name = StoredPersonaName(db, resumeSessionID, name)
 		source = "the session's stored persona"
 	}
-	return ResolveSessionPersona(source, name)
+	return ResolveSessionPersona(source, name, reg)
 }
 
 // StoredPersonaName reads a resumed session's persisted persona name.

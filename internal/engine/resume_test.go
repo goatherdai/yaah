@@ -628,10 +628,7 @@ func TestSetPersonaReplacesPersistedPick(t *testing.T) {
 	if err := reg.LoadDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(nil) })
-
-	s := &AgentSession{cfg: cfg, db: db, sessionID: id}
+	s := &AgentSession{cfg: cfg, db: db, sessionID: id, roleRegistry: reg}
 	s.SetModel("zai", "GLM-5.3", 0)
 	if got, _ := db.SessionModel(id); got != "zai/GLM-5.3" {
 		t.Fatalf("precondition: stored pick = %q", got)

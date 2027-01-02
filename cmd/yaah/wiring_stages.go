@@ -165,10 +165,9 @@ type workspaceStage struct {
 }
 
 // buildWorkspace resolves the session's working directory, builds THIS
-// session's own role registry over it (and installs that registry as the CLI's
-// process-wide default, which only the view/format layers and persona
-// resolution still read), and resolves the deny patterns the substrate
-// consumes. It starts nothing: the containment substrate is built by
+// session's own role registry over it (threaded explicitly to every
+// consumer; nothing process-wide is installed), and resolves the deny
+// patterns the substrate consumes. It starts nothing: the containment substrate is built by
 // buildContainment, after the tool registry and its gates have run.
 func buildWorkspace(cfg *config.Config, opts SessionOptions) (*workspaceStage, error) {
 	// cancelStart is set on every path, so the caller can defer it
@@ -202,10 +201,6 @@ func buildWorkspace(cfg *config.Config, opts SessionOptions) (*workspaceStage, e
 	// second session in this process cannot see this one's roles.
 	st.roleDirs = runner.RoleSearchPaths(st.cwd)
 	st.roleRegistry = buildRoleRegistry(st.roleDirs)
-	// CLI install point: the process-wide registry stays for the view/format
-	// layers and persona resolution that have not been threaded a registry
-	// yet (follow-up). No dispatch path reads it.
-	subagent.SetDefaultRoleRegistry(st.roleRegistry)
 
 	// Deny patterns: explicit config wins; unset falls back to the
 	// built-in secret-file defaults; an explicit empty list disables. Both

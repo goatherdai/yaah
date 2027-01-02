@@ -1,7 +1,6 @@
 package subagent
 
 import (
-	"sync/atomic"
 	"time"
 
 	"github.com/goatherdai/yaah/internal/permissions"
@@ -15,8 +14,8 @@ import (
 type SubAgentRole string
 
 // RoleProfile describes the capabilities and limits of a sub-agent
-// role. Profiles are derived from parsed RoleDef entries in the
-// default RoleRegistry installed at startup.
+// role. Profiles are derived from parsed RoleDef entries in a
+// RoleRegistry.
 type RoleProfile struct {
 	DisplayName string
 	Specialty   string
@@ -64,66 +63,20 @@ type RoleProfile struct {
 	AllowCommands []string
 }
 
-// defaultRoleReg is set at startup by the CLI layer after built-in and
-// user-defined role files have been loaded. When nil (e.g. in tests),
-// every role resolves to the zero-value profile.
-var defaultRoleReg atomic.Pointer[RoleRegistry]
-
-// RoleDisplayName returns the human-facing name for a role. Falls back
-// to the role identifier when no display name has been set.
-func RoleDisplayName(role SubAgentRole) string {
-	p := RoleProfileFor(role)
-	if p.DisplayName != "" {
+// RoleDisplayName returns the human-facing name for a role, as THIS registry
+// resolves it. Falls back to the role identifier when the role is unknown or
+// carries no display name; a nil registry resolves the zero profile, so the
+// fallback still names the role.
+func (r *RoleRegistry) RoleDisplayName(role SubAgentRole) string {
+	if p := r.ProfileFor(role); p.DisplayName != "" {
 		return p.DisplayName
 	}
 	return string(role)
 }
 
-// RoleSpecialty returns the specialty label for a role (e.g. "developer").
-// Returns "" when no specialty is set.
-func RoleSpecialty(role SubAgentRole) string {
-	return RoleProfileFor(role).Specialty
-}
-
-// SetDefaultRoleRegistry installs the global registry used by
-// RoleProfileFor and RoleGuidance. Call once at startup and again
-// whenever roles are hot-reloaded from disk.
-func SetDefaultRoleRegistry(r *RoleRegistry) {
-	defaultRoleReg.Store(r)
-}
-
-// DefaultRegistry returns the current global role registry. May be nil
-// before initialisation. Callers that enumerate roles at runtime should
-// call this each time rather than caching a pointer.
-func DefaultRegistry() *RoleRegistry {
-	return defaultRoleReg.Load()
-}
-
-// RoleProfileFor returns the runtime profile for the given role.
-// Unknown roles (and any role when no registry has been set) return
-// the zero-value profile; callers treat that as a configuration error.
-func RoleProfileFor(role SubAgentRole) RoleProfile {
-	if r := defaultRoleReg.Load(); r != nil && len(r.Names()) > 0 {
-		return r.ProfileFor(role)
-	}
-	return RoleProfile{}
-}
-
-// RoleGuidance returns system-prompt text appended to a sub-agent so
-// it understands its role and constraints. Returns "" for unknown
-// roles or when no registry has been set.
-func RoleGuidance(role SubAgentRole) string {
-	if r := defaultRoleReg.Load(); r != nil && len(r.Names()) > 0 {
-		return r.Guidance(role)
-	}
-	return ""
-}
-
-// Roles returns the list of role names from the current default registry.
-func Roles() []string {
-	reg := defaultRoleReg.Load()
-	if reg == nil {
-		return nil
-	}
-	return reg.Names()
+// RoleSpecialty returns the specialty label for a role (e.g. "developer"), as
+// THIS registry resolves it. Returns "" when the role is unknown or carries no
+// specialty; a nil registry resolves the zero profile.
+func (r *RoleRegistry) RoleSpecialty(role SubAgentRole) string {
+	return r.ProfileFor(role).Specialty
 }

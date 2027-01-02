@@ -279,7 +279,7 @@ func (t *App) sweepTurn(gen uint64) int {
 // pane shows only running work; the conversation's durable record of the
 // dispatch is the delegate call's own tool block.
 func (t *App) AddSubAgentStart(id, role, task, model, world string) {
-	sb := subagent.New(id, role, task)
+	sb := subagent.New(t.roleRegistry, id, role, task)
 	sb.SetModel(model)
 	sb.SetWorld(world)
 	t.subAgents = append(t.subAgents, sb)
