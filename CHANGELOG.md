@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.17](https://github.com/goatherdai/yaah/compare/v0.295.16...v0.295.17) (2027-01-02)
+
+
+### Code Refactoring
+
+* **subagent:** remove process-global role registry, thread explicit RoleRegistry (F6) ([#1195](https://github.com/goatherdai/yaah/issues/1195)) ([9fcb0c1](https://github.com/goatherdai/yaah/commit/9fcb0c17e4c8258d66c9dd46db75bbfcb7a0641b))
+
 ## [0.295.16](https://github.com/goatherdai/yaah/compare/v0.295.15...v0.295.16) (2027-01-02)
 
 
