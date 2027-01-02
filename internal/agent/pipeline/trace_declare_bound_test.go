@@ -44,11 +44,6 @@ func (s *blockingSink) Close(ctx context.Context) error { return s.inner.Close(c
 // call its start. DeclareTool returns nil promptly, the call proceeds, and
 // PostTool's fallback still records the call as a declaration+capture pair.
 func TestDeclareTool_BoundedByTimeout(t *testing.T) {
-	// Shorten the production bound for this test only.
-	prev := declareAppendTimeout
-	declareAppendTimeout = 20 * time.Millisecond
-	t.Cleanup(func() { declareAppendTimeout = prev })
-
 	store, err := kerneltrace.NewSQLiteTraceStore(filepath.Join(t.TempDir(), "trace.sqlite"))
 	if err != nil {
 		t.Fatalf("open test store: %v", err)
@@ -56,6 +51,9 @@ func TestDeclareTool_BoundedByTimeout(t *testing.T) {
 	t.Cleanup(func() { store.Close(context.Background()) })
 
 	m := NewGoatherdTraceMiddleware(&blockingSink{inner: kernelTraceSink{store: store}}, "test-session")
+	// Shorten the bound on THIS middleware: the timeout is middleware state,
+	// so the test mutates nothing process-wide (yaah-ioke).
+	m.declareAppendTimeout = 20 * time.Millisecond
 
 	declared := make(chan *ToolDecl, 1)
 	go func() {

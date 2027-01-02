@@ -20,7 +20,7 @@ func TestMain(m *testing.M) {
 	if code, handled := jail.MaybeRunTrampoline(os.Args); handled {
 		os.Exit(code)
 	}
-	ssrfGuardEnabled = false
+	setSSRFGuard(false)
 	os.Exit(m.Run())
 }
 

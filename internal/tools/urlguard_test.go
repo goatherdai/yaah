@@ -15,8 +15,8 @@ import (
 func withGuardEnabled(t *testing.T) {
 	t.Helper()
 	prev := ssrfGuardEnabled
-	ssrfGuardEnabled = true
-	t.Cleanup(func() { ssrfGuardEnabled = prev })
+	setSSRFGuard(true)
+	t.Cleanup(func() { setSSRFGuard(prev) })
 }
 
 func TestValidateURL(t *testing.T) {

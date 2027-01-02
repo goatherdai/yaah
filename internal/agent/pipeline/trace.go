@@ -68,6 +68,13 @@ type GoatherdTraceMiddleware struct {
 	// compaction or a role switch, but the start-of-session context is the
 	// baseline the transcript rebuilds from).
 	sessionContextRecorded bool
+
+	// declareAppendTimeout bounds the start-of-call declaration append (see
+	// defaultDeclareAppendTimeout). It is per-middleware state rather than a
+	// package var, so a test that needs a short bound sets THIS field on the
+	// middleware it builds instead of mutating process-wide ambient state
+	// (yaah-ioke). Zero means defaultDeclareAppendTimeout.
+	declareAppendTimeout time.Duration
 }
 
 var nextOrdinal atomic.Int64
@@ -177,17 +184,30 @@ func (m *GoatherdTraceMiddleware) PostTool(ctx context.Context, results []ToolRe
 	return step, nil
 }
 
-// declareAppendTimeout bounds the start-of-call declaration append. The write
-// runs on the DISPATCH path — the tool call waits for it — so it must not be
-// able to hold a call at the gate: a slow or wedged trace backend would
+// defaultDeclareAppendTimeout bounds the start-of-call declaration append. The
+// write runs on the DISPATCH path — the tool call waits for it — so it must
+// not be able to hold a call at the gate: a slow or wedged trace backend would
 // otherwise delay every tool call before it starts, which is the one cost
 // moving the write to the start must not add. On expiry the append errors,
 // DeclareTool returns nil, and PostTool's fallback writes the call's
 // declaration and capture together, so the call proceeds and the trace still
 // lands post-hoc (yaah-4nsi review r2).
 //
-// A var rather than a const so a test can shorten it; production is 2s.
-var declareAppendTimeout = 2 * time.Second
+// The bound is the middleware's declareAppendTimeout field, NOT a package var:
+// a test shortens it on the middleware it builds, so no process-wide ambient
+// state is mutated by a test (yaah-ioke).
+const defaultDeclareAppendTimeout = 2 * time.Second
+
+// declareTimeout returns the bound DeclareTool applies to the start-of-call
+// declaration append: the middleware's own field when set, the production
+// default otherwise — a struct literal naming only its store and session (the
+// pipeline builder's shape) gets the default.
+func (m *GoatherdTraceMiddleware) declareTimeout() time.Duration {
+	if m.declareAppendTimeout > 0 {
+		return m.declareAppendTimeout
+	}
+	return defaultDeclareAppendTimeout
+}
 
 // DeclareTool writes one tool call's declaration the moment the call starts and
 // returns the token its capture is later parented to. Declaring at the start
@@ -198,7 +218,7 @@ var declareAppendTimeout = 2 * time.Second
 // It is a dispatch-side write rather than a fourth Middleware hook: the fact
 // must land before the tool runs, which is inside the dispatch, not at a
 // pipeline boundary. That placement is also why the append is BOUNDED
-// (declareAppendTimeout): the call is waiting on it, so a stalled store must
+// (declareTimeout): the call is waiting on it, so a stalled store must
 // cost the trace this fact, never the call its start. A nil return means
 // tracing is off or the append failed or timed out; PostTool then writes the
 // call's declaration and capture together, so a trace failure never costs the
@@ -215,7 +235,7 @@ func (m *GoatherdTraceMiddleware) DeclareTool(ctx context.Context, name, args, c
 	// The declaration is an audit fact: it lands even when the caller's context
 	// is already cancelled (see StartTurn) — but on the dispatch path it is
 	// bounded, because the tool call cannot start until this returns.
-	appendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), declareAppendTimeout)
+	appendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.declareTimeout())
 	defer cancel()
 	ordinal, parents := m.reserveOrdinal()
 	receipt, err := m.append(appendCtx, kerneltrace.AppendBatch{

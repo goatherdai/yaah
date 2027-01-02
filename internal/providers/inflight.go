@@ -17,9 +17,8 @@ import (
 // concurrency limit — ZAI's 429 [1302], for one — applies to the key. An
 // instance-keyed semaphore would therefore never aggregate a fan-out.
 //
-// The package default registry is process-wide infrastructure on the same
-// footing as the atomic role registry; tests inject an isolated registry
-// through NewInflightRegistry.
+// The package default registry is process-wide infrastructure by design: tests
+// inject an isolated registry through NewInflightRegistry.
 type InflightRegistry struct {
 	mu   sync.Mutex
 	sems map[string]chan struct{}
@@ -31,8 +30,17 @@ func NewInflightRegistry() *InflightRegistry {
 	return &InflightRegistry{sems: make(map[string]chan struct{})}
 }
 
-// defaultInflight is the process-wide registry used by clients that do not
-// carry their own.
+// defaultInflight is the process-wide in-flight registry used by clients that
+// do not carry their own (acquireInflight's nil fallback).
+//
+// It is PROCESS-WIDE BY DESIGN and is not per-session state: the cap it
+// enforces is a property of the CREDENTIAL (base URL + API key), so requests
+// minted by different sessions and different client instances must aggregate
+// against the same registry for the provider-side limit to hold — that
+// cross-client aggregation is the whole point of the type. A per-session
+// registry would let a fan-out across sessions multiply past the limit.
+// Tests that need an isolated registry inject one via NewInflightRegistry
+// instead of resetting this (yaah-ioke).
 var defaultInflight = NewInflightRegistry()
 
 // inflightKey fingerprints the credential a client authenticates with. Only
