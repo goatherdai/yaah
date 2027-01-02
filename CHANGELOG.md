@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.295.18](https://github.com/goatherdai/yaah/compare/v0.295.17...v0.295.18) (2027-01-02)
+
+
+### Code Refactoring
+
+* assess and tame the remaining process-wide ambient globals (yaah-ioke) ([#1197](https://github.com/goatherdai/yaah/issues/1197)) ([4fc0cd3](https://github.com/goatherdai/yaah/commit/4fc0cd3e3b6e65ef73a9e5d627c59bff8d738307))
+
 ## [0.295.17](https://github.com/goatherdai/yaah/compare/v0.295.16...v0.295.17) (2027-01-02)
 
 
