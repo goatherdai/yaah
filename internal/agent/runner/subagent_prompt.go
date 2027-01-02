@@ -113,7 +113,7 @@ func buildSubAgentSysPrompt(opts taskRunnerOpts, role subagent.SubAgentRole, pro
 		sysPrompt += "\n\n" + prompts.IsolatedSubAgentGuidance(dropped)
 	}
 
-	if g := subagent.RoleGuidance(role); g != "" {
+	if g := roleGuidanceFrom(opts.roles, role); g != "" {
 		if sysPrompt != "" {
 			sysPrompt += "\n\n"
 		}

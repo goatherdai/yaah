@@ -88,6 +88,7 @@ func TestTaskRunner_RedirectAdoptionRunsFreshLoopOnSameScope(t *testing.T) {
 		guidance: guidance,
 	}
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",

@@ -102,6 +102,7 @@ func newStartGateFixture(t *testing.T, session string, sb goatherdsandbox.Sandbo
 // startGateOpts is the minimal session posture the gate reads.
 func startGateOpts(mgr *goatherd.ScopeManager, store *kerneltrace.SQLiteTraceStore, rootID string, runs *supervision.Registry, provider agent.Provider, requireReversible bool) taskRunnerOpts {
 	return taskRunnerOpts{
+		roles:             testRoles(),
 		provider:          provider,
 		systemPrompt:      "BASE",
 		modelName:         "test-model",

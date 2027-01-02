@@ -13,6 +13,7 @@ import (
 
 func TestResolveDispatchRouteACPBackend(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles: testRoles(),
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
@@ -27,6 +28,7 @@ func TestMakeTaskRunnerACPBackend(t *testing.T) {
 	called := false
 	var seenParams tools.SubAgentParams
 	opts := taskRunnerOpts{
+		roles:       testRoles(),
 		outputLimit: 7,
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
@@ -58,6 +60,7 @@ func TestMakeTaskRunnerACPBackend(t *testing.T) {
 func TestMakeTaskRunnerACPUsesWorkspaceWorkdir(t *testing.T) {
 	var seen tools.SubAgentParams
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		pathValidator: &substrate.PathValidator{WorkDir: "/session/worktree"},
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
@@ -91,6 +94,7 @@ func (w workdirWorkspace) Shell() (string, string) { return "sh", "-c" }
 func TestMakeTaskRunnerACPPrefersWorkspaceWorkdir(t *testing.T) {
 	var seen tools.SubAgentParams
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		workspace:     workdirWorkspace{dir: "/sandbox/workspace", local: true},
 		pathValidator: &substrate.PathValidator{WorkDir: "/host/worktree"},
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
@@ -114,6 +118,7 @@ func TestMakeTaskRunnerACPPrefersWorkspaceWorkdir(t *testing.T) {
 
 func TestMakeTaskRunnerACPRefusesProposalLane(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles: testRoles(),
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
@@ -134,6 +139,7 @@ func TestMakeTaskRunnerACPRefusesProposalLane(t *testing.T) {
 
 func TestMakeTaskRunnerACPAllowsRetainedReportLane(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles: testRoles(),
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
@@ -151,6 +157,7 @@ func TestMakeTaskRunnerACPAllowsRetainedReportLane(t *testing.T) {
 
 func TestMakeTaskRunnerACPRefusesNonLocalWorkspace(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles:     testRoles(),
 		workspace: workdirWorkspace{dir: "/container/workspace", local: false},
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
@@ -167,6 +174,7 @@ func TestMakeTaskRunnerACPRefusesNonLocalWorkspace(t *testing.T) {
 
 func TestMakeTaskRunnerMissingACPAgentFailsClosed(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles: testRoles(),
 		subCfg: config.SubAgentConfig{Roles: map[string]config.RoleConfig{
 			"developer": {Backend: "acp", ACPAgent: "missing"},
 		}},

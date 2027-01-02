@@ -173,9 +173,10 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 	// The constructor owns the session's own post-construction wiring (the
 	// close signal, the wake-manager callback, the background-job wake hook,
 	// and the restored usage seed); the composition root supplies only the
-	// inputs and the two seams it owns: the process-wide role-directory union
-	// and the workflow run itself.
-	return engine.NewAgentSession(engine.Init{
+	// inputs and the seams it owns: the session's own role registry and role
+	// search directories (yaah-1000 — no union, per session) and the workflow
+	// run itself.
+	init := engine.Init{
 		Cfg:                lc.cfg,
 		PermRules:          engine.NewPermissionRulesCache(lc.cfg),
 		Opts:               opts,
@@ -225,9 +226,15 @@ func newSessionFromStages(lc *sessionConfig, opts SessionOptions, ws *workspaceS
 		RoleWatcher:        loop.supervision.roleWatcher,
 		EgressBroker:       loop.supervision.egressBroker,
 		Usage:              loop.transcript.usage,
-		RoleDirs:           roleDirsUnion,
+		RoleDirs:           func() []string { return ws.roleDirs },
 		WorkflowRun:        sessionWorkflowRun,
-	})
+	}
+	// RoleRegistry is the session's OWN role registry (yaah-1000): the
+	// dispatch path, the session's /reload-roles, its role tool and its
+	// hot-reload watcher all read and rebuild this one registry, never the
+	// process-wide default.
+	init.RoleRegistry = ws.roleRegistry
+	return engine.NewAgentSession(init)
 }
 
 // wireSessionHooks installs the post-construction wiring: the root-scope

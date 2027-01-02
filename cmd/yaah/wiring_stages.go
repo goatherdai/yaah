@@ -137,6 +137,14 @@ type workspaceStage struct {
 	cwd  string
 	deny []string
 
+	// roleRegistry is THIS SESSION's role registry (yaah-1000), built once
+	// here from the session's own role search dirs plus the built-in role
+	// files, and roleDirs is the search path it was built from. Both are
+	// per-session: the cross-session union the old wiring accumulated here
+	// leaked one project's roles into another session's dispatches.
+	roleRegistry *subagent.RoleRegistry
+	roleDirs     []string
+
 	pathValidator  *tools.PathValidator
 	sessionSandbox *tools.SessionSandbox
 	// harness guards the harness's own configuration (role files, skills,
@@ -156,9 +164,11 @@ type workspaceStage struct {
 	teardownHandled bool
 }
 
-// buildWorkspace resolves the session's working directory, rebuilds the
-// process-wide role registry over it, and resolves the deny patterns the
-// substrate consumes. It starts nothing: the containment substrate is built by
+// buildWorkspace resolves the session's working directory, builds THIS
+// session's own role registry over it (and installs that registry as the CLI's
+// process-wide default, which only the view/format layers and persona
+// resolution still read), and resolves the deny patterns the substrate
+// consumes. It starts nothing: the containment substrate is built by
 // buildContainment, after the tool registry and its gates have run.
 func buildWorkspace(cfg *config.Config, opts SessionOptions) (*workspaceStage, error) {
 	// cancelStart is set on every path, so the caller can defer it
@@ -182,16 +192,20 @@ func buildWorkspace(cfg *config.Config, opts SessionOptions) (*workspaceStage, e
 		}
 	}
 
-	// Role registry: built-in (embedded) definitions plus user-defined
-	// rolefiles from the searched directories (project dirs walked up
-	// from cwd, then ~/.agents/roles). Multi-session (ACP): a session
-	// with a different cwd must not *overwrite* the registry earlier
-	// sessions still dispatch against, so one union registry is rebuilt
-	// and atomically swapped per build over every dir seen so far.
-	// Fully per-session registries remain future work — dispatch
-	// consults the process-wide DefaultRegistry — so the union trades
-	// same-name rolefile isolation for keeping earlier sessions usable.
-	rebuildDefaultRoleRegistry(st.cwd)
+	// Role registry (yaah-1000): this session's own registry, built-in
+	// (embedded) definitions plus user-defined rolefiles from THIS session's
+	// searched directories (project dirs walked up from cwd, then
+	// ~/.agents/roles). The search path is derived ONCE here and carried on
+	// the stage, so the registry build and every later reload scan the same
+	// list. Both are threaded to the engine, the runner, the role tool and
+	// the hot-reload watcher; nothing process-wide is accumulated, so a
+	// second session in this process cannot see this one's roles.
+	st.roleDirs = runner.RoleSearchPaths(st.cwd)
+	st.roleRegistry = buildRoleRegistry(st.roleDirs)
+	// CLI install point: the process-wide registry stays for the view/format
+	// layers and persona resolution that have not been threaded a registry
+	// yet (follow-up). No dispatch path reads it.
+	subagent.SetDefaultRoleRegistry(st.roleRegistry)
 
 	// Deny patterns: explicit config wins; unset falls back to the
 	// built-in secret-file defaults; an explicit empty list disables. Both
@@ -337,6 +351,11 @@ func buildContainment(cfg *config.Config, opts SessionOptions, ws *workspaceStag
 // registry under its belt, the tool names the session deliberately leaves out,
 // the accept seam's tool, and the memory store the db-backed tools read.
 type toolRegistryStage struct {
+	// roleRegistry is this session's own role registry (yaah-1000), the same
+	// pointer the workspace stage built: the list_subagents tool reads its
+	// roles from here, never from the process-wide default.
+	roleRegistry *subagent.RoleRegistry
+
 	reg              *tools.Registry
 	belt             *tools.Belt
 	omittedTools     []string
@@ -681,7 +700,8 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 	planDirs := planSearchPaths()
 	tr.reg.Register(&tools.PlanTool{Dirs: planDirs, ReadOnly: ws.sessionSandbox != nil})
 
-	roleDirs := runner.RoleSearchPaths(ws.cwd)
+	tr.roleRegistry = ws.roleRegistry
+	roleDirs := ws.roleDirs
 	// role is host-only (plan §3, decision D3): role files are harness
 	// configuration the host reads. The registry above still loads the
 	// host's roles; only the management tool is left out of the isolated
@@ -690,13 +710,12 @@ func buildMCPSkills(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 		tr.reg.Register(&tools.RoleTool{
 			Dirs:    roleDirs,
 			Harness: ws.harness,
-			// Reload through the union: the process-wide registry carries
-			// every session's contributions (multi-session ACP); a reload
-			// from this session's paths alone would evict the rest. The
-			// union resolver ignores the tool's Dirs for reloads only —
-			// writes still land in Dirs[0], which the union already holds.
+			// The resolver carries THIS session's registry (yaah-1000):
+			// a role created, edited or deleted here reloads the session's
+			// own registry in place, never a process-wide union of every
+			// session's roles. Writes land in Dirs[0].
 			BuiltinFiles: runner.BuiltinRoleFiles(),
-			Resolver:     unionRoleResolver{},
+			Resolver:     runner.SubAgentRoleResolver{Reg: ws.roleRegistry},
 		})
 	} else {
 		tr.omittedTools = append(tr.omittedTools, "role")
@@ -1039,31 +1058,32 @@ func buildLoopInfra(cfg *config.Config, opts SessionOptions, lc *sessionConfig, 
 	taskTool := buildDelegateTool(cfg, lc, ws, tr, posture, subs, trans.sessionID, rt.tracker, gh, loop.supervision, seam)
 	loop.supervision.taskTool = taskTool
 	loop.supervision.reaper = startScopeReaper(gh, loop.supervision, taskTool)
-	wireLaneRouting(taskTool)
+	wireLaneRouting(taskTool, ws.roleRegistry)
 	wireBackgroundJobs(tr, taskTool, rt)
 	registerWakeTools(rt, tr, opts.OneShot)
 	headless := registerSubAgentTools(cfg, tr, trans.sessionID, gh, loop.supervision)
 	seam.store(headless)
 	loop.supervision.headless = headless
-	loop.supervision.roleWatcher = startRoleWatcher()
+	loop.supervision.roleWatcher = startRoleWatcher(ws)
 
 	return loop, nil
 }
 
-// startRoleWatcher starts the polling watcher that reloads the default
-// role registry when role files change outside the role tool (W6). It
-// watches and reloads the accumulated union of role directories — the set
-// the process-wide registry was actually built from, which spans every
-// session's cwd in a multi-session process, not just this one's — so no
-// reload can evict a sibling session's contributions and no contributed
-// directory goes unwatched: each session build starts a watcher scoped to
-// the union of everything contributed so far, including its own paths. A
-// construction failure only disables hot reload — the registry keeps
-// serving the definitions loaded at startup — and reports the reason on
-// stderr, matching the store-open posture above. It returns the watcher it
-// started, or nil when hot reload could not be enabled.
-func startRoleWatcher() *runner.RoleWatcher {
-	w, err := runner.NewRoleWatcher(roleDirsUnion(), runner.BuiltinRoleFiles(), unionRoleResolver{})
+// startRoleWatcher starts the polling watcher that reloads THIS SESSION's role
+// registry when role files change outside the role tool (W6). It watches the
+// session's own search path (ws.roleDirs) and reloads the session's own
+// registry in place (ws.roleRegistry, yaah-1000), so a hand edit to a role file
+// is picked up by this session's dispatches and by no other session's — the
+// earlier wiring watched and rebuilt a cross-session union of every dir any
+// session had contributed. A construction failure only disables hot reload —
+// the registry keeps serving the definitions loaded at startup — and reports
+// the reason on stderr, matching the store-open posture above. It returns the
+// watcher it started, or nil when hot reload could not be enabled.
+func startRoleWatcher(ws *workspaceStage) *runner.RoleWatcher {
+	// The watcher watches THIS session's search path and reloads THIS
+	// session's registry in place (yaah-1000): no union of other sessions'
+	// directories, and a reload cannot evict or add another session's roles.
+	w, err := runner.NewRoleWatcher(ws.roleDirs, runner.BuiltinRoleFiles(), runner.SubAgentRoleResolver{Reg: ws.roleRegistry})
 	if err != nil {
 		slog.Warn("role hot reload disabled", "err", err)
 		return nil
@@ -1864,7 +1884,7 @@ func buildDelegateTool(cfg *config.Config, lc *sessionConfig, ws *workspaceStage
 	// error — see warnOnInertRequireReversible.
 	warnOnInertRequireReversible(cfg)
 
-	taskTool := runner.NewDelegateTool(runner.DelegateToolOpts{
+	delegateOpts := runner.DelegateToolOpts{
 		Provider:         lc.provider,
 		ProviderName:     lc.providerName,
 		Breaker:          engine.ProviderBreaker(),
@@ -1875,7 +1895,7 @@ func buildDelegateTool(cfg *config.Config, lc *sessionConfig, ws *workspaceStage
 		SubAgentProvider: subs.provider,
 		SubAgentModel:    subs.model,
 		SubCfg:           cfg.Agent.SubAgent,
-		RoleNames:        subagent.Roles(),
+		RoleNames:        ws.roleRegistry.Names(),
 		OtelEnabled:      cfg.Observability.Otel.Enabled,
 		OtelVerbose:      cfg.Observability.Otel.Verbose,
 		Tracker:          tracker,
@@ -1945,11 +1965,16 @@ func buildDelegateTool(cfg *config.Config, lc *sessionConfig, ws *workspaceStage
 			}
 			return host.RunHook(ctx, scopeID)
 		},
-	})
+	}
+	// RoleRegistry is the session's own role registry (yaah-1000): the
+	// delegate tool advertises, dispatches and describes the roles THIS
+	// session can see from it, and its runner resolves role profiles from it.
+	delegateOpts.RoleRegistry = ws.roleRegistry
+	taskTool := runner.NewDelegateTool(delegateOpts)
 
 	// RoleResolver provides a live role-name lookup so the delegate
 	// tool sees roles created via the role tool without a restart.
-	taskTool.RoleResolver = func() []string { return subagent.DefaultRegistry().Names() }
+	taskTool.RoleResolver = func() []string { return ws.roleRegistry.Names() }
 	return taskTool
 }
 
@@ -1992,15 +2017,19 @@ func startScopeReaper(gh goatherdResult, sup supervisionResult, taskTool *tools.
 
 // wireLaneRouting installs the live role-contract lane lookup on the delegate
 // tool, so every dispatch is routed by the role's declared output contract and
-// a role created mid-session routes immediately.
-func wireLaneRouting(taskTool *tools.DelegateTool) {
+// a role created mid-session routes immediately. Both lookups read the
+// SESSION's own role registry (yaah-1000) — the process-wide default holds
+// only the last-built session's roles, so reading it would misroute an earlier
+// session's dispatches (a `output: report` role would take the proposal lane,
+// and a mutating supervised dispatch would skip the isolated-world upgrade).
+func wireLaneRouting(taskTool *tools.DelegateTool, roles *subagent.RoleRegistry) {
 	// LaneForRole routes each dispatch by the role's declared output
 	// contract (yaah-7yf): report roles get their text back with the
 	// worktree torn down (or run shared when they cannot mutate), proposal
 	// roles keep the sealed-delta flow. The registry lookup is live, so
 	// roles created via the role tool route immediately too.
 	taskTool.LaneForRole = func(role string) tools.DelegateLane {
-		switch subagent.DispatchLaneFor(subagent.SubAgentRole(role)) {
+		switch roles.DispatchLaneFor(subagent.SubAgentRole(role)) {
 		case subagent.LaneRetainedReport:
 			return tools.LaneReport
 		case subagent.LaneShared:
@@ -2015,7 +2044,7 @@ func wireLaneRouting(taskTool *tools.DelegateTool) {
 	// undo: a read-only supervised dispatch keeps the shared lane, and the
 	// fresh reads that lane exists for.
 	taskTool.RoleMutatesWorkspace = func(role string) bool {
-		return subagent.RoleMutatesWorkspace(subagent.SubAgentRole(role))
+		return roles.RoleMutatesWorkspace(subagent.SubAgentRole(role))
 	}
 }
 
@@ -2363,9 +2392,9 @@ func registerSubAgentTools(cfg *config.Config, tr *toolRegistryStage, sessionID 
 	headless := registerHeadlessSupervisor(cfg, snapSrc, gh, sup)
 
 	tr.reg.Register(&tools.ListSubAgentsTool{
-		Delegatable: subagent.DelegatableRole,
+		Delegatable: tr.roleRegistry.DelegatableRole,
 		Lister: func() []tools.SubAgentInfo {
-			r := subagent.DefaultRegistry()
+			r := tr.roleRegistry
 			if r == nil {
 				return nil
 			}

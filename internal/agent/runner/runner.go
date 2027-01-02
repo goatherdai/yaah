@@ -61,6 +61,13 @@ type DelegateToolOpts struct {
 	SubAgentModel    string
 	SubCfg           config.SubAgentConfig
 	RoleNames        []string
+	// RoleRegistry is the SESSION's role registry (yaah-1000), built by the
+	// composition root from that session's own role search directories plus
+	// the built-in role files. Every role lookup on the dispatch path —
+	// profile, guidance, timeout, schema descriptions — reads it; the
+	// process-wide default registry is never consulted, so sessions cannot
+	// leak roles or personas into each other's dispatches.
+	RoleRegistry     *subagent.RoleRegistry
 	OtelEnabled      bool
 	OtelVerbose      bool
 	Tracker          *tools.ConflictTracker
@@ -267,7 +274,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 		repoPath = opts.WorkUnitRepoPath
 		worktreeRoot = opts.WorkUnitWorktreeRoot
 	}
-	runnerFn := makeTaskRunner(taskRunnerOpts{
+	runnerOpts := taskRunnerOpts{
 		provider:              opts.Provider,
 		providerName:          opts.ProviderName,
 		breaker:               opts.Breaker,
@@ -318,7 +325,12 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 			unitDefaults.RetainedWorktreeRoot = unit.Unit.WorktreeRoot
 			return unit.RootScopeID, unitDefaults, true
 		},
-	}, depth)
+	}
+	// roles is the session's own role registry, the one every role lookup on
+	// the dispatch path reads (yaah-1000). Assigned after the literal so the
+	// option set still reads as one block; immutable from here on.
+	runnerOpts.roles = opts.RoleRegistry
+	runnerFn := makeTaskRunner(runnerOpts, depth)
 
 	// Runner-side lifecycle events (yaah-waxn.10): the closure above reports
 	// model/usage/world through context-installed sinks when its caller is a
@@ -334,10 +346,10 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 	tool := &tools.DelegateTool{
 		Runner:           runnerFn,
 		RunnerEvents:     runnerEvents,
-		ResolveTimeout:   subAgentTimeoutResolver(opts.SubCfg),
-		Delegatable:      subagent.DelegatableRole,
+		ResolveTimeout:   subAgentTimeoutResolver(opts.RoleRegistry, opts.SubCfg),
+		Delegatable:      opts.RoleRegistry.DelegatableRole,
 		RoleNames:        opts.RoleNames,
-		RoleDescriptions: RoleDescriptionsFor(opts.RoleNames),
+		RoleDescriptions: RoleDescriptionsFor(opts.RoleRegistry, opts.RoleNames),
 		Tracker:          opts.Tracker,
 		Supervised:       opts.Supervised,
 		WorkspaceRoot:    opts.WorkspaceRoot,
@@ -387,6 +399,7 @@ func NewDelegateTool(opts DelegateToolOpts) *tools.DelegateTool {
 			WorktreeBootstrap: opts.RetainedBootstrap,
 			Proposals:         proposals,
 			Transcripts:       opts.Transcripts,
+			RoleRegistry:      opts.RoleRegistry,
 			World:             opts.SubCfg.World,
 			WorldForRole: func(role string) string {
 				if rc, ok := opts.SubCfg.Roles[role]; ok {

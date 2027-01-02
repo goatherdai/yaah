@@ -154,6 +154,11 @@ func newStandaloneWorkflowRunner(workdir string, diag io.Writer) (jobs.TaskRunne
 		ResolveProviderByName: engine.ResolveProviderByName,
 		ResolveTaskRunner:     buildACPTaskRunnerResolver(cfg),
 		TraceStore:            traceStore,
+		// RoleRegistry is the registry this workflow's dispatches resolve
+		// their roles against (yaah-1000): the one buildWorkspace built for
+		// the run's working directory, not whatever a session last installed
+		// process-wide.
+		RoleRegistry: ws.roleRegistry,
 		TraceProfile: func(ctx context.Context, sessionID string) string {
 			return subagentTraceProfile(ctx, traceStore, sessionID)
 		},
@@ -244,6 +249,9 @@ func standaloneRetained(cfg *config.Config, ws *workspaceStage, run jobs.TaskRun
 		SessionID:    sessionID,
 		WorktreeRoot: cfg.Agent.Default.RetainedWorktreeRoot,
 		Proposals:    dispatch.NewProposalRegistry(),
+		// RoleRegistry is the session-shape registry the retained dispatch
+		// lane resolves a role's own properties from (yaah-1000).
+		RoleRegistry: ws.roleRegistry,
 	}
 	// The dispatch-boundary retry policy (yaah-dgkh): a workflow dispatch
 	// retries under the same policy a session turn does, so the global stanza

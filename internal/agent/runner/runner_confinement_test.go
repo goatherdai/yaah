@@ -47,7 +47,7 @@ func TestResolveSubAgentConfinement_RefusalFailsTheDispatch(t *testing.T) {
 	// And the registry build surfaces it rather than confining without the
 	// redirect.
 	if _, _, rerr := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "paddock"}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "paddock"}},
 		subagent.RoleProfile{Tools: []string{"read", "grep"}}, "", 0, workdir); rerr == nil {
 		t.Fatal("buildSubAgentRegistry must fail on an unredirectable scratch")
 	}
@@ -134,7 +134,7 @@ func TestBuildSubAgentRegistry_ReturnsConfinementRecord(t *testing.T) {
 	// "off" records nothing: no jail was requested, so there is no placement to
 	// report.
 	if _, conf, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "off"}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "off"}},
 		profile, "", 0, t.TempDir()); err != nil {
 		t.Fatalf("off: %v", err)
 	} else if conf != nil {
@@ -144,7 +144,7 @@ func TestBuildSubAgentRegistry_ReturnsConfinementRecord(t *testing.T) {
 	// An unset setting (the zero value — what an untouched config produces) is
 	// the auto default, and must record.
 	if _, conf, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{}},
 		profile, "", 0, t.TempDir()); err != nil {
 		t.Fatalf("default: %v", err)
 	} else if conf == nil {
@@ -152,7 +152,7 @@ func TestBuildSubAgentRegistry_ReturnsConfinementRecord(t *testing.T) {
 	}
 
 	_, conf, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "auto"}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "auto"}},
 		profile, "", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("auto: %v", err)
@@ -380,7 +380,7 @@ func TestBuildSubAgentRegistry_RestrictiveEgressOmitsHostNetworkTools(t *testing
 
 	// Default posture: the tools stay, as they always have.
 	open, _, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{}, subNetwork: allowAllNetwork()},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{}, subNetwork: allowAllNetwork()},
 		profile, "", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("allow_all: %v", err)
@@ -399,12 +399,12 @@ func TestBuildSubAgentRegistry_RestrictiveEgressOmitsHostNetworkTools(t *testing
 	} else if !b.SupportsNetwork(confinement.NetDenyAll) {
 		t.Skip("no Landlock network support on this host")
 	}
-	closed, _, err := buildSubAgentRegistry(
-		taskRunnerOpts{
-			pathValidator: pv,
-			subCfg:        config.SubAgentConfig{},
-			subNetwork:    confinement.NetworkPolicy{Mode: confinement.NetDenyAll},
-		},
+	closed, _, err := buildSubAgentRegistry(taskRunnerOpts{
+		roles:         testRoles(),
+		pathValidator: pv,
+		subCfg:        config.SubAgentConfig{},
+		subNetwork:    confinement.NetworkPolicy{Mode: confinement.NetDenyAll},
+	},
 		profile, "", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("deny_all: %v", err)
@@ -426,6 +426,7 @@ func TestBuildSubAgentRegistry_ContainerRestrictiveEgressOmitsHostNetworkTools(t
 	profile := subagent.RoleProfile{Tools: []string{"read", "webfetch", "http"}}
 	for _, mode := range []confinement.NetMode{confinement.NetDenyAll, confinement.NetBroker} {
 		opts := taskRunnerOpts{
+			roles:      testRoles(),
 			workspace:  fakeSandboxWorkspace{},
 			subNetwork: confinement.NetworkPolicy{Mode: mode, BrokerPort: 41234},
 			subCfg:     config.SubAgentConfig{},
@@ -446,6 +447,7 @@ func TestBuildSubAgentRegistry_ContainerRestrictiveEgressOmitsHostNetworkTools(t
 
 	// The open posture keeps them: the rule follows the declared network.
 	open, _, err := buildSubAgentRegistry(taskRunnerOpts{
+		roles:      testRoles(),
 		workspace:  fakeSandboxWorkspace{},
 		subNetwork: allowAllNetwork(),
 	}, profile, "", 0, "/workspace")
@@ -464,6 +466,7 @@ func TestBuildSubAgentRegistry_ContainerRestrictiveEgressOmitsHostNetworkTools(t
 func TestBuildSubAgentSysPrompt_ContainerRestrictiveEgressNamesOmittedTools(t *testing.T) {
 	profile := subagent.RoleProfile{Tools: []string{"read", "webfetch", "http"}}
 	got := buildSubAgentSysPrompt(taskRunnerOpts{
+		roles:      testRoles(),
 		workspace:  fakeSandboxWorkspace{},
 		subNetwork: confinement.NetworkPolicy{Mode: confinement.NetDenyAll},
 	}, "developer", profile, false, "/workspace", nil)
@@ -477,7 +480,7 @@ func TestBuildSubAgentSysPrompt_ContainerRestrictiveEgressNamesOmittedTools(t *t
 // The prompt must name the omission, so a missing tool does not read as a broken
 // profile.
 func TestBuildSubAgentSysPrompt_NamesOmittedHostNetworkTools(t *testing.T) {
-	opts := taskRunnerOpts{}
+	opts := taskRunnerOpts{roles: testRoles()}
 	profile := subagent.RoleProfile{Tools: []string{"read", "webfetch", "http"}}
 	opts.subNetwork = confinement.NetworkPolicy{Mode: confinement.NetDenyAll}
 	got := buildSubAgentSysPrompt(opts, "developer", profile, false, "/wt",
@@ -495,6 +498,7 @@ func TestBuildSubAgentRegistry_RestrictiveEgressOnTheUnjailedLane(t *testing.T) 
 	pv := tools.NewPathValidator(t.TempDir(), false, nil)
 	profile := subagent.RoleProfile{Tools: []string{"read", "webfetch", "http"}}
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		pathValidator: pv,
 		subCfg:        config.SubAgentConfig{},
 		subNetwork:    confinement.NetworkPolicy{Mode: confinement.NetDenyAll},
@@ -526,6 +530,7 @@ func TestBuildSubAgentRegistry_RefusedJailStillOmitsHostNetworkTools(t *testing.
 	// A stub backend that is present but unusable, with paddock: the jail refuses
 	// at Exec, so Enforced is false.
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		pathValidator: pv,
 		subCfg:        config.SubAgentConfig{Containment: "paddock"},
 		subNetwork:    confinement.NetworkPolicy{Mode: confinement.NetDenyAll},
@@ -584,7 +589,7 @@ func TestBuildSubAgentRegistry_UnknownRoleToolWarns(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	reg, _, err := buildSubAgentRegistry(
-		taskRunnerOpts{pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "off"}},
+		taskRunnerOpts{roles: testRoles(), pathValidator: pv, subCfg: config.SubAgentConfig{Containment: "off"}},
 		profile, "", 0, t.TempDir())
 	if err != nil {
 		t.Fatalf("build: %v", err)

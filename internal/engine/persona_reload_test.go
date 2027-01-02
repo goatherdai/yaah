@@ -30,16 +30,21 @@ func saveDefaultRoleRegistry(t *testing.T) {
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
 }
 
-// reloadPersonaRegistry rebuilds the default registry through the same
+// reloadPersonaRegistry rebuilds the registry through the same
 // funnel both reload triggers use: the role tool's mutations go through
-// SubAgentRoleResolver.ReloadRoles and the REPL's reloadRoles calls
-// subagent.ReloadDefaultRoles — one registry swap either way.
+// SubAgentRoleResolver.ReloadRoles and the REPL's /reload-roles calls
+// RoleRegistry.Reload — one in-place rebuild either way (yaah-1000).
 func reloadPersonaRegistry(t *testing.T, dir string) {
 	t.Helper()
-	resolver := runner.SubAgentRoleResolver{}
+	// The reload targets a session's OWN registry (yaah-1000); the CLI install
+	// point then publishes it as the process-wide default, which is what
+	// ResolveSessionPersona and Personas read for the next session.
+	reg := subagent.NewRoleRegistry()
+	resolver := runner.SubAgentRoleResolver{Reg: reg}
 	if err := resolver.ReloadRoles(runner.BuiltinRoleFiles(), []string{dir}); err != nil {
 		t.Fatalf("ReloadRoles: %v", err)
 	}
+	subagent.SetDefaultRoleRegistry(reg)
 }
 
 // writePersonaRoleFile writes one role file into the reload dir.
@@ -193,7 +198,7 @@ plan body
 func TestReloadRolesReportsPersonaView(t *testing.T) {
 	saveDefaultRoleRegistry(t)
 	ch := make(chan control.Msg, 8)
-	s := &AgentSession{cwd: t.TempDir(), ctrlCh: ch}
+	s := &AgentSession{cwd: t.TempDir(), ctrlCh: ch, roleRegistry: subagent.NewRoleRegistry()}
 	s.ReloadRoles()
 
 	var statuses []string

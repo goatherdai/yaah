@@ -14,11 +14,13 @@ const reportContinuationPrompt = "SUPERVISOR: the previous attempt hit its wall-
 
 // continueFromRoleRefusal reports why role cannot be a continue_from target, or
 // "" when it can. The source of the answer is the live role profile's `output`
-// contract, not the lane a caller happened to route: a proposal role's work is
+// contract, read from the session's own role registry (roles) — never the
+// process-wide default, which no longer reflects any one session (yaah-1000)
+// — not the lane a caller happened to route: a proposal role's work is
 // reviewed and settled by proposal id, whereas the conversation being reseeded
 // belongs to a role whose deliverable was its report.
-func continueFromRoleRefusal(role string) string {
-	profile := subagent.RoleProfileFor(subagent.SubAgentRole(role))
+func continueFromRoleRefusal(roles *subagent.RoleRegistry, role string) string {
+	profile := roles.ProfileFor(subagent.SubAgentRole(role))
 	if profile.Output == "report" {
 		return ""
 	}

@@ -18,7 +18,7 @@ import (
 
 // withRoleRegistry installs a registry loaded from the given role files
 // and restores the previous default on cleanup.
-func withRoleRegistry(t *testing.T, files map[string][]byte) {
+func withRoleRegistry(t *testing.T, files map[string][]byte) *subagent.RoleRegistry {
 	t.Helper()
 	prev := subagent.DefaultRegistry()
 	reg := subagent.NewRoleRegistry()
@@ -27,6 +27,7 @@ func withRoleRegistry(t *testing.T, files map[string][]byte) {
 	}
 	subagent.SetDefaultRoleRegistry(reg)
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
+	return reg
 }
 
 func TestParseContractVerdict(t *testing.T) {
@@ -52,24 +53,24 @@ func TestParseContractVerdict(t *testing.T) {
 }
 
 func TestGateVerdictFailed_Structured(t *testing.T) {
-	withRoleRegistry(t, map[string][]byte{
+	reg := withRoleRegistry(t, map[string][]byte{
 		"validator.md": []byte("---\nname: validator\ndescription: v\ncontract:\n  heading: Validation Report\n  fields:\n    - name: verdict\n    - name: detail\n---\nbody"),
 	})
 
 	t.Run("structured FAIL wins over PASS mentions", func(t *testing.T) {
 		out := "## Validation Report\n\n```\nValidation Report\n- **verdict**: FAIL\n- **detail**: PASS was printed by the test suite earlier\n```"
-		if !gateVerdictFailed("validator", out) {
+		if !gateVerdictFailed(reg, "validator", out) {
 			t.Error("expected FAIL from structured verdict")
 		}
 	})
 	t.Run("structured PASS", func(t *testing.T) {
 		out := "```\nValidation Report\n- **verdict**: PASS\n- **detail**: none\n```"
-		if gateVerdictFailed("validator", out) {
+		if gateVerdictFailed(reg, "validator", out) {
 			t.Error("expected PASS from structured verdict")
 		}
 	})
 	t.Run("no structured block falls back to heuristic", func(t *testing.T) {
-		if !gateVerdictFailed("validator", "ran tests\nFAIL TestX\n") {
+		if !gateVerdictFailed(reg, "validator", "ran tests\nFAIL TestX\n") {
 			t.Error("expected heuristic FAIL")
 		}
 	})
@@ -77,13 +78,13 @@ func TestGateVerdictFailed_Structured(t *testing.T) {
 
 func TestGateVerdictFailed_HeuristicWithoutContract(t *testing.T) {
 	// No registry installed (or role unknown): heuristic decides.
-	if gateVerdictFailed("no-such-role", "all good, tests PASS") {
+	if gateVerdictFailed(nil, "no-such-role", "all good, tests PASS") {
 		t.Error("expected heuristic PASS")
 	}
-	if !gateVerdictFailed("no-such-role", "FAIL TestX\n") {
+	if !gateVerdictFailed(nil, "no-such-role", "FAIL TestX\n") {
 		t.Error("expected heuristic FAIL")
 	}
-	if gateVerdictFailed("no-such-role", "FAIL earlier, but PASS at the end") {
+	if gateVerdictFailed(nil, "no-such-role", "FAIL earlier, but PASS at the end") {
 		t.Error("last-occurrence heuristic should pass when PASS follows FAIL")
 	}
 }

@@ -699,7 +699,7 @@ func (d *toolDispatch) runQualityGates(ctx context.Context, result string) strin
 			slog.Debug("quality gate dispatch failed", "validator", validatorRole, "err", gateErr)
 			continue
 		}
-		if gateVerdictFailed(validatorRole, gateRes) {
+		if gateVerdictFailed(l.roles, validatorRole, gateRes) {
 			if len(gateRes) > 2000 {
 				// Display-only cut on a failure verdict. The validator's full
 				// report is not stored anywhere, so the marker says so rather

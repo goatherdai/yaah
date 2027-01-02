@@ -71,6 +71,7 @@ func TestTaskRunner_ParallelDispatchesGetDistinctScopes(t *testing.T) {
 
 	frozen := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	runner := makeTaskRunner(taskRunnerOpts{
+		roles:         testRoles(),
 		provider:      staticReplyProvider{content: "surveyed"},
 		systemPrompt:  "BASE",
 		modelName:     "test-model",

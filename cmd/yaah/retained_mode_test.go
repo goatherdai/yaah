@@ -164,16 +164,8 @@ func TestWarnOnInertRequireReversible(t *testing.T) {
 // isolation supervision promises or buy a world for a dispatch that cannot
 // write.
 func TestWireLaneRoutingMutability(t *testing.T) {
-	taskTool := &tools.DelegateTool{}
-	wireLaneRouting(taskTool)
-	if taskTool.LaneForRole == nil || taskTool.RoleMutatesWorkspace == nil {
-		t.Fatal("wireLaneRouting must install both role-contract hooks")
-	}
-	names := []string{}
-	if reg := subagent.DefaultRegistry(); reg != nil {
-		names = reg.Names()
-	}
-	if len(names) == 0 {
+	reg := subagent.DefaultRegistry()
+	if reg == nil || len(reg.Names()) == 0 {
 		// The meaningful half of this test — the role→lane/mutability
 		// agreement loop — must not depend on suite ordering (review L-r5):
 		// when no registry is installed, install a deterministic fixture for
@@ -189,11 +181,17 @@ func TestWireLaneRoutingMutability(t *testing.T) {
 		}
 		subagent.SetDefaultRoleRegistry(fx)
 		t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
-		names = fx.Names()
+		reg = fx
 	}
-	for _, name := range names {
+
+	taskTool := &tools.DelegateTool{}
+	wireLaneRouting(taskTool, reg)
+	if taskTool.LaneForRole == nil || taskTool.RoleMutatesWorkspace == nil {
+		t.Fatal("wireLaneRouting must install both role-contract hooks")
+	}
+	for _, name := range reg.Names() {
 		role := subagent.SubAgentRole(name)
-		if got, want := taskTool.RoleMutatesWorkspace(name), subagent.RoleMutatesWorkspace(role); got != want {
+		if got, want := taskTool.RoleMutatesWorkspace(name), reg.RoleMutatesWorkspace(role); got != want {
 			t.Errorf("RoleMutatesWorkspace(%q) = %v, want %v", name, got, want)
 		}
 		switch taskTool.LaneForRole(name) {

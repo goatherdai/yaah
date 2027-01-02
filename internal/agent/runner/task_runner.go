@@ -45,7 +45,10 @@ func makeTaskRunner(opts taskRunnerOpts, remainingDepth int) tools.TaskRunner {
 		// in a tree this dispatch never sees.
 		opts := dispatchOpts(opts, ctx)
 		role := subagent.SubAgentRole(params.Role)
-		profile := subagent.RoleProfileFor(role)
+		// The role profile comes from THIS session's registry (opts.roles,
+		// threaded from the composition root); the process-wide default
+		// registry is never read on the dispatch path (yaah-1000).
+		profile := roleProfileFrom(opts.roles, role)
 
 		// Resolve routing and the output cap before any in-process preflight.
 		// An external ACP agent does not use yaah's tool registry, permission

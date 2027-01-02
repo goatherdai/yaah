@@ -62,6 +62,7 @@ func (p *relayInboxProvider) Send(_ context.Context, _ types.ChatRequest) (*type
 // dispatches at once.
 func relayDispatch(ctx context.Context, bus *coop.Bus, args string) ([]types.Message, error) {
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &relayInboxProvider{args: args},
 		systemPrompt: "BASE",
 		modelName:    "test-model",

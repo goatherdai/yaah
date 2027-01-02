@@ -19,6 +19,7 @@ import (
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/memory"
 	"github.com/goatherdai/yaah/internal/providerhealth"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
@@ -95,6 +96,13 @@ type StandaloneOpts struct {
 	// opens no trace store of its own (yaah-jft9). Nil leaves the error
 	// unenriched.
 	TraceProfile func(ctx context.Context, sessionID string) string
+
+	// RoleRegistry is the role registry this dispatch resolves its roles
+	// against (yaah-1000): the caller builds it from its own role search
+	// directories plus the built-in role files, so a standalone command never
+	// depends on the process-wide default registry, which no session
+	// installed it. Nil resolves the zero profile (no tools, no budgets).
+	RoleRegistry *subagent.RoleRegistry
 }
 
 // standaloneDepth is the nesting depth a standalone dispatch grants: zero, so
@@ -114,7 +122,7 @@ func NewStandaloneTaskRunner(opts StandaloneOpts) (tools.TaskRunner, error) {
 	if opts.Provider == nil {
 		return nil, errors.New("runner: a standalone task runner needs a provider; none was supplied")
 	}
-	return makeTaskRunner(taskRunnerOpts{
+	runnerOpts := taskRunnerOpts{
 		provider:              opts.Provider,
 		providerName:          opts.ProviderName,
 		breaker:               opts.Breaker,
@@ -148,5 +156,9 @@ func NewStandaloneTaskRunner(opts StandaloneOpts) (tools.TaskRunner, error) {
 		//                             supervisor's tree out of step with the
 		//                             process that owns it.
 		//   guardCheck / tracker    → no session guard, no conflict tracker.
-	}, standaloneDepth), nil
+	}
+	// roles is the registry the caller built for this dispatch (yaah-1000);
+	// the runner never consults the process-wide default.
+	runnerOpts.roles = opts.RoleRegistry
+	return makeTaskRunner(runnerOpts, standaloneDepth), nil
 }

@@ -85,7 +85,7 @@ func (fakeSandboxWorkspace) Exec(context.Context, tools.ExecRequest) (tools.Exec
 // derived).
 func TestBuildSubAgentRegistry_InheritsSessionSandbox(t *testing.T) {
 	ws := fakeSandboxWorkspace{}
-	opts := taskRunnerOpts{workspace: ws}
+	opts := taskRunnerOpts{roles: testRoles(), workspace: ws}
 	profile := subagent.RoleProfile{
 		Tools: []string{"read", "write", "go_refactor", "grep"},
 	}
@@ -129,7 +129,7 @@ func TestBuildSubAgentRegistry_LocalRouteUnchanged(t *testing.T) {
 		t.Fatalf("write go.mod: %v", err)
 	}
 	pv := tools.NewPathValidator(root, false, nil)
-	opts := taskRunnerOpts{pathValidator: pv}
+	opts := taskRunnerOpts{roles: testRoles(), pathValidator: pv}
 	profile := subagent.RoleProfile{Tools: []string{"read", "go_refactor"}}
 
 	reg, _, err := buildSubAgentRegistry(opts, profile, "", 0, child)
@@ -157,7 +157,7 @@ func TestBuildSubAgentRegistry_LocalRouteUnchanged(t *testing.T) {
 // worktrees stayed pristine, sealed deltas came out empty, and choose
 // had nothing to apply.
 func TestBuildSubAgentRegistry_WorkdirWithoutSessionValidator(t *testing.T) {
-	opts := taskRunnerOpts{} // pathValidator == nil: default local mode
+	opts := taskRunnerOpts{roles: testRoles()} // pathValidator == nil: default local mode
 	profile := subagent.RoleProfile{Tools: []string{"read", "bash", "write"}}
 	// A real worktree exists by the time a dispatch happens — and since the
 	// confinement default is "auto", the registry build prepares the redirect in
@@ -194,6 +194,7 @@ func TestBuildSubAgentRegistry_UnrestrictedSessionPostureGuard(t *testing.T) {
 	want := resolvedWorkdir(t, workdir)
 
 	opts := taskRunnerOpts{
+		roles:         testRoles(),
 		pathValidator: tools.NewPathValidator("", true, nil),
 	}
 	reg, _, err := buildSubAgentRegistry(opts, profile, "", 0, workdir)
@@ -216,7 +217,7 @@ func TestBuildSubAgentRegistry_UnrestrictedSessionPostureGuard(t *testing.T) {
 	ask := func(path, reason string) bool { return true }
 	contained := tools.NewPathValidator(rooted, true, nil)
 	contained.AskFn = ask
-	reg2, _, err := buildSubAgentRegistry(taskRunnerOpts{pathValidator: contained}, profile, "", 0, workdir)
+	reg2, _, err := buildSubAgentRegistry(taskRunnerOpts{roles: testRoles(), pathValidator: contained}, profile, "", 0, workdir)
 	if err != nil {
 		t.Fatalf("buildSubAgentRegistry (contained): %v", err)
 	}
@@ -236,7 +237,7 @@ func TestBuildSubAgentRegistry_UnrestrictedSessionPostureGuard(t *testing.T) {
 // dispatch's environment header advertises the assigned worktree, not the
 // orchestrator's process cwd (#312).
 func TestBuildSubAgentSysPrompt_WorkdirHeader(t *testing.T) {
-	got := buildSubAgentSysPrompt(taskRunnerOpts{}, "developer", subagent.RoleProfile{}, false, "/repo/goatherd-worktrees/var-a", nil)
+	got := buildSubAgentSysPrompt(taskRunnerOpts{roles: testRoles()}, "developer", subagent.RoleProfile{}, false, "/repo/goatherd-worktrees/var-a", nil)
 	if !strings.Contains(got, "/repo/goatherd-worktrees/var-a") {
 		t.Errorf("env header must advertise the workdir, got:\n%.400s", got)
 	}
@@ -247,7 +248,7 @@ func TestBuildSubAgentSysPrompt_WorkdirHeader(t *testing.T) {
 // same workspace to its children.
 func TestBuildSubAgentRegistry_NestedTaskInherits(t *testing.T) {
 	ws := fakeSandboxWorkspace{}
-	opts := taskRunnerOpts{workspace: ws}
+	opts := taskRunnerOpts{roles: testRoles(), workspace: ws}
 	profile := subagent.RoleProfile{Tools: []string{"read", "delegate"}}
 
 	reg, _, err := buildSubAgentRegistry(opts, profile, "", 1, "")
@@ -264,6 +265,7 @@ func TestBuildSubAgentRegistry_NestedTaskInherits(t *testing.T) {
 // a tree the sub-agent never touches.
 func TestSubAgentSandbox_NilWhenIsolated(t *testing.T) {
 	opts := taskRunnerOpts{
+		roles:     testRoles(),
 		workspace: fakeSandboxWorkspace{},
 		defaults:  config.Defaults{RetainedRepoPath: "/repo"},
 	}
@@ -278,7 +280,7 @@ func TestSubAgentSandbox_NilWhenIsolated(t *testing.T) {
 // TestSubAgentSandbox_LocalUnchanged keeps the local behaviour pinned:
 // workdir selects a worktree sandbox, no workdir the shared repository.
 func TestSubAgentSandbox_LocalUnchanged(t *testing.T) {
-	opts := taskRunnerOpts{defaults: config.Defaults{RetainedRepoPath: "/repo"}}
+	opts := taskRunnerOpts{roles: testRoles(), defaults: config.Defaults{RetainedRepoPath: "/repo"}}
 
 	if got := subAgentSandbox(opts, "/repo/worktrees/child"); got == nil {
 		t.Error("local sub-agent with a workdir must get a worktree sandbox")
@@ -293,7 +295,7 @@ func TestSubAgentSandbox_LocalUnchanged(t *testing.T) {
 // claim its changes are saved, and is told which of its profile's tools
 // were dropped. A local sub-agent must not receive it.
 func TestBuildSubAgentSysPrompt_IsolatedGuidance(t *testing.T) {
-	opts := taskRunnerOpts{workspace: fakeSandboxWorkspace{}}
+	opts := taskRunnerOpts{roles: testRoles(), workspace: fakeSandboxWorkspace{}}
 	// bash is in the profile so the role passes the shell gate (#329) —
 	// this test pins that the header and the Available Shell block agree
 	// on the container's shell, which needs a shell-carrying role.
@@ -327,7 +329,7 @@ func TestBuildSubAgentSysPrompt_IsolatedGuidance(t *testing.T) {
 		t.Errorf("the Available Shell block must agree with the header, not advertise the host's bash:\n%s", got)
 	}
 
-	local := buildSubAgentSysPrompt(taskRunnerOpts{}, "developer", profile, false, "", nil)
+	local := buildSubAgentSysPrompt(taskRunnerOpts{roles: testRoles()}, "developer", profile, false, "", nil)
 	if strings.Contains(local, "isolated container") {
 		t.Error("a local sub-agent must not receive the isolated-workspace guidance")
 	}
@@ -341,7 +343,7 @@ func TestSubAgentUnavailableTools(t *testing.T) {
 	nonGo := t.TempDir()
 	profile := subagent.RoleProfile{Tools: []string{"read", "bash", "powershell", "go_test", "go_outline"}}
 
-	unavailable := subAgentUnavailableTools(taskRunnerOpts{}, profile, nonGo)
+	unavailable := subAgentUnavailableTools(taskRunnerOpts{roles: testRoles()}, profile, nonGo)
 	for _, want := range []string{"go_test", "go_outline"} {
 		if !slices.Contains(unavailable, want) {
 			t.Errorf("Go machinery must be unavailable outside a Go module: %v", unavailable)
@@ -376,7 +378,7 @@ func TestSubAgentUnavailableTools(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte("module example\n"), 0o644); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
-	unavailable = subAgentUnavailableTools(taskRunnerOpts{}, profile, goDir)
+	unavailable = subAgentUnavailableTools(taskRunnerOpts{roles: testRoles()}, profile, goDir)
 	for _, name := range []string{"go_test", "go_outline"} {
 		if slices.Contains(unavailable, name) {
 			t.Errorf("%s must be available in a Go module: %v", name, unavailable)
@@ -389,7 +391,7 @@ func TestSubAgentUnavailableTools(t *testing.T) {
 func TestSubAgentPromptNamesUnavailableTools(t *testing.T) {
 	nonGo := t.TempDir()
 	profile := subagent.RoleProfile{Tools: []string{"read", "go_test"}}
-	prompt := buildSubAgentSysPrompt(taskRunnerOpts{systemPrompt: "BASE"}, "developer", profile, false, nonGo, nil)
+	prompt := buildSubAgentSysPrompt(taskRunnerOpts{roles: testRoles(), systemPrompt: "BASE"}, "developer", profile, false, nonGo, nil)
 	if !strings.Contains(prompt, "## Unavailable tools") {
 		t.Errorf("the prompt must name the unavailable tools:\n%s", prompt)
 	}
@@ -403,7 +405,7 @@ func TestSubAgentPromptNamesUnavailableTools(t *testing.T) {
 // tool itself refuses there — so an isolated dispatch must not carry
 // one, while bash stays (the tool delegates to the workspace).
 func TestSubAgentUnavailableTools_IsolatedLane(t *testing.T) {
-	opts := taskRunnerOpts{workspace: fakeSandboxWorkspace{}}
+	opts := taskRunnerOpts{roles: testRoles(), workspace: fakeSandboxWorkspace{}}
 	profile := subagent.RoleProfile{Tools: []string{"read", "bash", "powershell"}}
 
 	unavailable := subAgentUnavailableTools(opts, profile, "")

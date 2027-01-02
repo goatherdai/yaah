@@ -97,10 +97,9 @@ func (s *AgentSession) AddBackgroundUsage(u types.Usage) {
 	}
 }
 
-// roleDirsOrNil returns the process-wide union of role search directories the
-// composition root owns — every session's contributions land in it, which is
-// why the union cannot live on one session — or nil when the session was built
-// without the hook.
+// roleDirsOrNil returns this session's role search directories, or nil when
+// the session was built without the hook. The list is the session's own — no
+// other session's directories can appear in it (yaah-1000).
 func (s *AgentSession) roleDirsOrNil() []string {
 	if s.roleDirs == nil {
 		return nil

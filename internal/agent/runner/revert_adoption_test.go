@@ -104,6 +104,7 @@ func (p *revertAdoptionProvider) probeRun2(ctx context.Context) {
 func revertHandoff(t *testing.T, mgr *goatherd.ScopeManager, store *kerneltrace.SQLiteTraceStore, rootID string, runs *supervision.Registry, provider *revertAdoptionProvider, revert bool) (string, error) {
 	t.Helper()
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -620,6 +621,7 @@ func TestTaskRunner_SecondRevertRollsBackOnALiveContext(t *testing.T) {
 	}
 
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -800,6 +802,7 @@ func TestTaskRunner_HaltDuringRevertRollbackWinsAtRegistration(t *testing.T) {
 	}
 
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     provider,
 		systemPrompt: "BASE",
 		modelName:    "test-model",

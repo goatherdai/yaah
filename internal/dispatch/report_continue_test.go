@@ -22,11 +22,13 @@ import (
 )
 
 // setContinueRoles installs the role registry the continue_from role gate
-// reads, with one report-output role and one proposal-output role. The gate
-// answers from the live profile, so a test that expects a continuation to be
-// allowed has to declare a profile — an unregistered role resolves to the zero
-// profile (proposal) and is refused.
-func setContinueRoles(t *testing.T) {
+// reads, with one report-output role and one proposal-output role, and RETURNS
+// it for the test's RetainedRuntime to carry as RoleRegistry (yaah-1000): the
+// gate resolves a role's output contract from the session's own registry, so a
+// test that expects a continuation to be allowed has to declare a profile — an
+// unregistered role resolves to the zero profile (proposal) and is refused.
+// The process-wide install is only for the assertions that still read it.
+func setContinueRoles(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	reg := subagent.NewRoleRegistry()
 	if err := reg.LoadBytes(map[string][]byte{
@@ -38,6 +40,7 @@ func setContinueRoles(t *testing.T) {
 	prev := subagent.DefaultRegistry()
 	subagent.SetDefaultRoleRegistry(reg)
 	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
+	return reg
 }
 
 // persistTestTranscript writes a durable attempt transcript exactly as the
@@ -140,7 +143,7 @@ func TestReportLane_TimeoutPersistsTranscript(t *testing.T) {
 // conversation over the durable cap is DROPPED, not truncated, the envelope
 // says so, and there is therefore no id to continue.
 func TestReportLane_OversizedTranscriptIsOmitted(t *testing.T) {
-	setContinueRoles(t)
+	reg := setContinueRoles(t)
 	fx, repo, rootID := newSessionFixtures(t)
 	big := []types.Message{types.UserMsg(strings.Repeat("x", maxDurableTranscriptBytes+1024))}
 	rt := RetainedRuntime{
@@ -149,6 +152,7 @@ func TestReportLane_OversizedTranscriptIsOmitted(t *testing.T) {
 			return "", errors.New("provider blew up")
 		},
 		RepoPath:     repo,
+		RoleRegistry: reg,
 		ScopeManager: fx.mgr,
 		RootScopeID:  rootID,
 		WorktreeRoot: t.TempDir(),
@@ -197,7 +201,7 @@ func TestReportLane_OversizedTranscriptIsOmitted(t *testing.T) {
 // re-enters the report lane with the retained conversation, on a fresh world at
 // the parent's current tree, and returns a NORMAL report envelope.
 func TestContinueFrom_ReseedsConversationAndReports(t *testing.T) {
-	setContinueRoles(t)
+	reg := setContinueRoles(t)
 	fx, repo, rootID := newSessionFixtures(t)
 	seed := []types.Message{
 		types.SystemMsg("report sys"),
@@ -214,6 +218,7 @@ func TestContinueFrom_ReseedsConversationAndReports(t *testing.T) {
 			return "FINAL REPORT", nil
 		},
 		RepoPath:     repo,
+		RoleRegistry: reg,
 		ScopeManager: fx.mgr,
 		RootScopeID:  rootID,
 		WorktreeRoot: t.TempDir(),
@@ -288,7 +293,7 @@ func TestContinueFrom_ReseedsConversationAndReports(t *testing.T) {
 // TestContinueFrom_NonReportRoleRefuses pins item 3's role guard: the
 // continuation route is for roles whose deliverable is a report.
 func TestContinueFrom_NonReportRoleRefuses(t *testing.T) {
-	setContinueRoles(t)
+	reg := setContinueRoles(t)
 	fx, repo, rootID := newSessionFixtures(t)
 	transcriptID := persistTestTranscript(t, fx, rootID, "attempt-role", []types.Message{types.UserMsg("go")})
 
@@ -298,6 +303,7 @@ func TestContinueFrom_NonReportRoleRefuses(t *testing.T) {
 			return "", nil
 		},
 		RepoPath:     repo,
+		RoleRegistry: reg,
 		ScopeManager: fx.mgr,
 		RootScopeID:  rootID,
 		WorktreeRoot: t.TempDir(),
@@ -329,10 +335,12 @@ func TestContinueFrom_NonReportRoleRefuses(t *testing.T) {
 // with seed_from (or base_ref) is refused at the dispatch boundary, before any
 // world exists.
 func TestContinueFrom_RefusesWorkspaceBasis(t *testing.T) {
-	setContinueRoles(t)
+	reg := setContinueRoles(t)
 	rt := RetainedRuntime{
 		Runner:    func(context.Context, string, SubAgentParams) (string, error) { return "", nil },
 		Proposals: NewProposalRegistry(),
+
+		RoleRegistry: reg,
 	}
 
 	tests := []struct {
@@ -381,7 +389,7 @@ func TestContinueFrom_RefusesWorkspaceBasis(t *testing.T) {
 // reseed one transcript at the same time, so a transcript produces at most one
 // report per continuation.
 func TestContinueFrom_ConcurrentClaimRefuses(t *testing.T) {
-	setContinueRoles(t)
+	reg := setContinueRoles(t)
 	fx, repo, rootID := newSessionFixtures(t)
 	transcriptID := persistTestTranscript(t, fx, rootID, "attempt-claim", []types.Message{types.UserMsg("go")})
 
@@ -395,6 +403,7 @@ func TestContinueFrom_ConcurrentClaimRefuses(t *testing.T) {
 			return "FIRST REPORT", nil
 		},
 		RepoPath:     repo,
+		RoleRegistry: reg,
 		ScopeManager: fx.mgr,
 		RootScopeID:  rootID,
 		WorktreeRoot: t.TempDir(),

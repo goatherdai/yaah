@@ -51,6 +51,7 @@ func TestTaskRunner_CapturesGlobalGuardDenial(t *testing.T) {
 	const reason = "Blocked destructive operation. Supervisor guard denied."
 	var checked int
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &toolCallProvider{cmd: "rm -rf src"},
 		systemPrompt: "BASE",
 		modelName:    "test-model",
@@ -96,6 +97,7 @@ func TestTaskRunner_CapturesGlobalGuardDenial(t *testing.T) {
 func TestTaskRunner_CapturesAllowlistDenial(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{
+		roles:        testRoles(),
 		provider:     &toolCallProvider{cmd: "git status"},
 		systemPrompt: "BASE",
 		modelName:    "test-model",

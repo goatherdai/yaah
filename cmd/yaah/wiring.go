@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/goatherdai/goatherd-runtime/sandbox/confinement"
@@ -47,86 +46,52 @@ var defaultWorkspaceDenyPatterns = []string{
 // large working tree both happen inside this window.
 const workspaceSandboxStartTimeout = 15 * time.Minute
 
-// rolefileDirsMu guards the accumulated rolefile search directories.
-// rebuildDefaultRoleRegistry appends a session's dirs and rebuilds the
-// process-wide role registry as their union, so a later session build
-// atomically swaps in a registry that still carries every dir earlier
-// sessions contributed (multi-session ACP; a plain
-// SetDefaultRoleRegistry per build would silently replace the old one).
-var (
-	rolefileDirsMu sync.Mutex
-	rolefileDirs   []string
-)
+// buildRoleRegistry builds THIS SESSION's role registry from the role search
+// directories the caller derived (runner.RoleSearchPaths) plus the built-in
+// (embedded) role files, through subagent.LoadRoleRegistry — the same loader
+// a session reload uses, so an initial build and a reload cannot apply two
+// different error policies. It stores nothing process-wide: two sessions with
+// different search paths never see each other's roles or personas
+// (yaah-1000, yaah-nkdc; the earlier design accumulated a cross-session union
+// in this file, which leaked project A's roles into project B's dispatches in
+// a multi-session ACP server).
+//
+// The registry is threaded to everything that resolves roles for this
+// session: engine.Init, the delegate tool, the task tool's role resolver, the
+// role tool and the hot-reload watcher. The returned pointer is what a reload
+// mutates IN PLACE (subagent.RoleRegistry.Reload), so every holder picks the
+// change up without re-reading a global.
+//
+// Tolerant on purpose, as the per-build loader always was: a broken or
+// unreadable user role file must not brick session start, so a load failure
+// is warned about and a built-ins-only registry is returned.
+func buildRoleRegistry(dirs []string) *subagent.RoleRegistry {
+	builtinFiles := runner.BuiltinRoleFiles()
+	reg, err := subagent.LoadRoleRegistry(builtinFiles, dirs)
+	if err == nil {
+		return reg
+	}
+	slog.Warn("role registry: user role files could not be loaded; using the built-in roles only", "err", err)
+	reg, berr := subagent.LoadRoleRegistry(builtinFiles, nil)
+	if berr != nil {
+		// A built-in role file that will not parse is a build-time defect.
+		// Return an empty registry rather than nil so every holder still has
+		// one to read (an empty registry resolves the zero profile).
+		return subagent.NewRoleRegistry()
+	}
+	return reg
+}
 
-// rebuildDefaultRoleRegistry accumulates the session's rolefile search
-// directories and rebuilds the process-wide role registry as built-ins
-// plus the union of every directory seen so far, then swaps that in as
-// the default.
-func rebuildDefaultRoleRegistry(cwd string) {
-	rolefileDirsMu.Lock()
-	for _, dir := range runner.RoleSearchPaths(cwd) {
-		dup := false
-		for _, seen := range rolefileDirs {
-			if seen == dir {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			rolefileDirs = append(rolefileDirs, dir)
-		}
-	}
-	dirs := make([]string, len(rolefileDirs))
-	copy(dirs, rolefileDirs)
-	rolefileDirsMu.Unlock()
-
-	// Same tolerance as the original per-build loader and the hot-reload
-	// path: unreadable/on-missing dirs are skipped.
-	reg := subagent.NewRoleRegistry()
-	if files := runner.BuiltinRoleFiles(); files != nil {
-		_ = reg.LoadBytes(files)
-	}
-	for _, dir := range dirs {
-		// LoadDir itself tolerates missing dirs; other read errors are
-		// skipped, as in the original per-build loader.
-		_ = reg.LoadDir(dir)
-	}
+// installDefaultRoleRegistry installs a registry built for cwd's role search
+// path as the process-wide default. This is the CLI install point: the global
+// registry survives only for the view/format layers that still read it
+// (toolfmt, the TUI, ACP, desktop) and for persona resolution, which have not
+// been threaded a registry yet — a follow-up. Nothing on the dispatch path
+// reads it (yaah-1000).
+func installDefaultRoleRegistry(cwd string) *subagent.RoleRegistry {
+	reg := buildRoleRegistry(runner.RoleSearchPaths(cwd))
 	subagent.SetDefaultRoleRegistry(reg)
-}
-
-// roleDirsUnion returns a copy of the accumulated union of every role
-// search directory contributed so far, in contribution order.
-func roleDirsUnion() []string {
-	rolefileDirsMu.Lock()
-	defer rolefileDirsMu.Unlock()
-	dirs := make([]string, len(rolefileDirs))
-	copy(dirs, rolefileDirs)
-	return dirs
-}
-
-// unionRoleResolver rebuilds the process-wide role registry from built-ins
-// plus the accumulated union of role directories instead of the dirs its
-// caller passes. The registry is deliberately a cross-session union
-// (rebuildDefaultRoleRegistry above): a reload from one session's
-// search paths alone would evict every other session's contributions —
-// a plain swap the accumulator comment calls out as the exact hazard.
-// Raw user edits and role-tool mutations must therefore converge on the
-// union too, so the role tool and the hot-reload watcher (both wired with
-// this resolver) and the /reload-roles command (same helper directly)
-// cannot shrink or ping-pong the registry; the second parameter is
-// accepted for the tools.RoleResolver shape and documented unused.
-type unionRoleResolver struct {
-	runner.SubAgentRoleResolver
-}
-
-// ReloadRoles rebuilds from built-ins plus the accumulated union, ignoring
-// the passed searchDirs (see the type comment for why that is correct here
-// and wrong anywhere else).
-func (unionRoleResolver) ReloadRoles(builtinFiles map[string][]byte, _ []string) error {
-	return subagent.ReloadDefaultRoles(subagent.ReloadDefaultRolesOptions{
-		BuiltinFiles: builtinFiles,
-		SearchDirs:   roleDirsUnion(),
-	})
+	return reg
 }
 
 // canonicalStoredCwd normalizes a session's working directory before it

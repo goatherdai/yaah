@@ -38,6 +38,7 @@ func routeTestOpts() (taskRunnerOpts, map[string]agent.Provider) {
 		"nokey": nil, // configured but unusable: the resolver returns nil
 	}
 	opts := taskRunnerOpts{
+		roles:            testRoles(),
 		provider:         providers["zai"],
 		providerName:     "zai",
 		modelName:        "zai-model",
