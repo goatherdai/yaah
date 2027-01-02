@@ -363,7 +363,7 @@ func newAuthorizeCaseLoop(c authorizeCase) *Loop {
 		reg.Register(&fakeRemoteTool{name: c.tool})
 		mcpNames = map[string]bool{c.tool: true}
 	}
-	return &Loop{
+	return newTestLoopFromSpec(loopSpec{
 		Registry: reg,
 		Config: LoopConfig{
 			ToolsLevel:   c.tools,
@@ -373,7 +373,7 @@ func newAuthorizeCaseLoop(c authorizeCase) *Loop {
 			IsSubAgent:   c.sub,
 			Permissions:  c.rules,
 		},
-	}
+	})
 }
 
 // TestAuthorizeDecisionMatrix pins the decision path across the cross-product
@@ -461,7 +461,6 @@ func TestAuthorizeMiddlewareUsesTheSameDecision(t *testing.T) {
 				l := newAuthorizeCaseLoop(c)
 				l.Config.ApprovalMode = mode
 				l.ApproveFn = func(name, args string) bool { return approved }
-				l.applyDefaults()
 				pipe := l.buildPipeline()
 
 				d := l.Authorize(c.tool, c.args)

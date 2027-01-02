@@ -16,12 +16,11 @@ import (
 // dangerous calls are stripped from msg.ToolCalls and replaced by
 // synthesized tool-result messages on step.SynthesizedResults.
 func TestApprovalMiddlewareViaPipeline(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		CtxMgr:   &ContextManager{},
 		Registry: tools.NewRegistry(),
 		Config:   LoopConfig{ApprovalMode: "deny"},
-	}
-	l.applyDefaults()
+	})
 	pipe := l.buildPipeline()
 
 	msg := types.AssistantMsg("", []types.ToolCall{
@@ -80,14 +79,13 @@ func TestBackgroundProcessStartReachesApprovalViaPipeline(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := tools.NewRegistry()
 			reg.Register(&tools.BackgroundProcessTool{})
-			l := &Loop{
+			l := newTestLoopFromSpec(loopSpec{
 				CtxMgr:   &ContextManager{},
 				Registry: reg,
 				Config:   LoopConfig{ApprovalMode: tc.mode},
-			}
+			})
 			calls := 0
 			l.ApproveFn = func(name, args string) bool { calls++; return tc.approve }
-			l.applyDefaults()
 			pipe := l.buildPipeline()
 
 			msg := types.AssistantMsg("", []types.ToolCall{

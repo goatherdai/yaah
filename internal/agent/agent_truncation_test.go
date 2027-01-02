@@ -11,14 +11,14 @@ import (
 	"time"
 )
 
-func testLoop() *Loop { return &Loop{} }
+func testLoop() *Loop { return newTestLoopFromSpec(loopSpec{}) }
 
 // testLoopWithSpill returns a Loop whose tool-result spill directory is
 // an isolated temp dir (the composition root injects ToolSpillDir in
 // production; tests own their directories).
 func testLoopWithSpill(t *testing.T) *Loop {
 	t.Helper()
-	return &Loop{Config: LoopConfig{ToolSpillDir: t.TempDir()}}
+	return newTestLoopFromSpec(loopSpec{Config: LoopConfig{ToolSpillDir: t.TempDir()}})
 }
 
 func TestTruncateToolResult_shortResult(t *testing.T) {
@@ -144,7 +144,7 @@ func TestTruncateToolResult_binaryContent(t *testing.T) {
 
 func TestTruncateToolResult_lazyDirCreation(t *testing.T) {
 	spillDir := filepath.Join(t.TempDir(), "nested", "spill")
-	loop := &Loop{Config: LoopConfig{ToolSpillDir: spillDir}}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{ToolSpillDir: spillDir}})
 
 	if _, err := os.Stat(spillDir); err == nil {
 		t.Fatal("spill dir should not exist before test")

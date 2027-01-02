@@ -19,7 +19,7 @@ func TestLoopContextUsageObservationDoesNotChangeCumulativeUsage(t *testing.T) {
 		}}, Usage: &types.Usage{CompletionTokens: 5, TotalTokens: 5}},
 	}}
 	var observed []types.Usage
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: provider,
 		Registry: tools.NewEmptyRegistry(),
@@ -27,7 +27,7 @@ func TestLoopContextUsageObservationDoesNotChangeCumulativeUsage(t *testing.T) {
 		OnContextUsage: func(u types.Usage) {
 			observed = append(observed, u)
 		},
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "question"); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -67,7 +67,7 @@ func TestLoopContextUsageObservesCacheOnlyStream(t *testing.T) {
 		}}, Usage: &types.Usage{CompletionTokens: 5, TotalTokens: 5}},
 	}}
 	var observed []types.Usage
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: provider,
 		Registry: tools.NewEmptyRegistry(),
@@ -75,7 +75,7 @@ func TestLoopContextUsageObservesCacheOnlyStream(t *testing.T) {
 		OnContextUsage: func(u types.Usage) {
 			observed = append(observed, u)
 		},
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "question"); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -118,7 +118,7 @@ func TestLoopContextUsageObservesCacheOnlyPerCall(t *testing.T) {
 		},
 	}}}
 	var observed []types.Usage
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: provider,
 		Registry: tools.NewEmptyRegistry(),
@@ -126,7 +126,7 @@ func TestLoopContextUsageObservesCacheOnlyPerCall(t *testing.T) {
 		OnContextUsage: func(u types.Usage) {
 			observed = append(observed, u)
 		},
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "question"); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -174,10 +174,10 @@ func TestLoopAddUsageReportsExactCacheInclusiveContext(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var got *types.Usage
-			loop := &Loop{OnContextUsage: func(u types.Usage) {
+			loop := newTestLoopFromSpec(loopSpec{OnContextUsage: func(u types.Usage) {
 				copy := u
 				got = &copy
-			}}
+			}})
 			loop.addUsage(tc.usage)
 			if got == nil {
 				t.Fatal("OnContextUsage did not fire")
@@ -197,7 +197,7 @@ func TestLoopAddUsageReportsExactCacheInclusiveContext(t *testing.T) {
 
 func TestLoopContextUsageSkipsCallsWithoutExactPromptCount(t *testing.T) {
 	calls := 0
-	loop := &Loop{OnContextUsage: func(types.Usage) { calls++ }}
+	loop := newTestLoopFromSpec(loopSpec{OnContextUsage: func(types.Usage) { calls++ }})
 	loop.observeContextUsage(types.Usage{CompletionTokens: 5, TotalTokens: 5})
 	loop.addUsage(types.Usage{CompletionTokens: 5, TotalTokens: 5})
 	if calls != 0 {
@@ -208,10 +208,12 @@ func TestLoopContextUsageSkipsCallsWithoutExactPromptCount(t *testing.T) {
 	}
 }
 
-func TestApplyDefaultsRebindsContextUsageForInjectedClient(t *testing.T) {
+func TestRunBindRebindsContextUsageForInjectedClient(t *testing.T) {
 	client := &llm.Client{}
-	loop := &Loop{LLM: client}
-	loop.applyDefaults()
+	loop := newTestLoopFromSpec(loopSpec{LLM: client})
+	// Every Run binds a fresh per-run state; binding re-points the injected
+	// client's broker/observer callbacks at that Run's generation.
+	_ = loop.newRunState()
 	if client.OnStreamUsage != nil {
 		t.Fatal("unobserved loop retained a stream-usage callback")
 	}
@@ -219,7 +221,7 @@ func TestApplyDefaultsRebindsContextUsageForInjectedClient(t *testing.T) {
 	calls, streamCalls := 0, 0
 	loop.OnContextUsage = func(types.Usage) { calls++ }
 	loop.OnStreamUsage = func(types.Usage) { streamCalls++ }
-	loop.applyDefaults()
+	_ = loop.newRunState()
 	if client.OnStreamUsage == nil {
 		t.Fatal("observed loop did not install the callback on its injected client")
 	}
@@ -230,7 +232,7 @@ func TestApplyDefaultsRebindsContextUsageForInjectedClient(t *testing.T) {
 
 	loop.OnContextUsage = nil
 	loop.OnStreamUsage = nil
-	loop.applyDefaults()
+	_ = loop.newRunState()
 	if client.OnStreamUsage != nil {
 		t.Fatal("clearing the observers left a stale callback on the reused client")
 	}
@@ -238,7 +240,7 @@ func TestApplyDefaultsRebindsContextUsageForInjectedClient(t *testing.T) {
 
 func TestLoopStreamUsageObservationIsReadOnly(t *testing.T) {
 	var observed types.Usage
-	loop := &Loop{OnStreamUsage: func(u types.Usage) { observed = u }}
+	loop := newTestLoopFromSpec(loopSpec{OnStreamUsage: func(u types.Usage) { observed = u }})
 	pending := types.Usage{PromptTokens: 40, CachedPromptTokens: 10, CompletionTokens: 2, TotalTokens: 42}
 	loop.observeStreamUsage(pending)
 	if observed.PromptTokens != 40 || observed.InclusivePromptTokens() != 50 {
@@ -254,9 +256,9 @@ func TestLoopStreamUsageObservationIsReadOnly(t *testing.T) {
 
 func TestLoopContextUsagePublishesLaterLowerOccupancy(t *testing.T) {
 	var observed []types.Usage
-	loop := &Loop{OnContextUsage: func(u types.Usage) {
+	loop := newTestLoopFromSpec(loopSpec{OnContextUsage: func(u types.Usage) {
 		observed = append(observed, u)
-	}}
+	}})
 
 	// Model the post-compaction main-model accounting point without running
 	// compaction: a later, smaller exact observation must be published, and
@@ -285,7 +287,7 @@ func TestLoopContextUsagePublishesLaterLowerOccupancy(t *testing.T) {
 
 func TestLoopSubAgentUsageDoesNotReplaceParentContextObservation(t *testing.T) {
 	calls := 0
-	loop := &Loop{OnContextUsage: func(types.Usage) { calls++ }}
+	loop := newTestLoopFromSpec(loopSpec{OnContextUsage: func(types.Usage) { calls++ }})
 	loop.addSubAgentUsage(types.Usage{PromptTokens: 500, CompletionTokens: 50, TotalTokens: 550})
 	if calls != 0 {
 		t.Fatalf("child usage produced %d parent context observations, want 0", calls)

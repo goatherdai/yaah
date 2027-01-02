@@ -42,7 +42,7 @@ func TestLoop_overflowCompactionSurvivesToNextIteration(t *testing.T) {
 	}
 	summarizer := summarizerFake()
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "test prompt",
 			MaxLoopCycles: 3,
@@ -57,7 +57,7 @@ func TestLoop_overflowCompactionSurvivesToNextIteration(t *testing.T) {
 		// compaction middleware out of the way, so the only compaction
 		// is the in-Call recovery this test covers.
 		pipelineOverride: pipeline.NewPipeline(),
-	}
+	})
 
 	// Pre-populate enough messages that compaction must trim them
 	// (~100 tokens per message pair exceeds the 40% target of 4000).
@@ -120,15 +120,14 @@ func TestLoop_overflowCompactionSurvivesToNextIteration(t *testing.T) {
 // invariant directly: the llm.Compactor entry points never write
 // l.State.Messages — they return the compacted slice instead.
 func TestLoop_compactDoesNotMutateStateFromCall(t *testing.T) {
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "sys",
 			ContextWindow: 1000,
 		},
 		Registry:        tools.NewRegistry(),
 		CompactProvider: summarizerFake(),
-	}
-	loop.applyDefaults()
+	})
 
 	loop.State.Messages = []types.Message{types.SystemMsg("sys")}
 	// ~810 chars per msg/assistant pair so the conversation exceeds the

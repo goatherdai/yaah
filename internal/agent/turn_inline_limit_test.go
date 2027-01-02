@@ -51,7 +51,7 @@ func TestLoop_inlineLimitKeepsToolCallContract(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok", callCnt: &cnt, mu: &mu})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
@@ -59,7 +59,7 @@ func TestLoop_inlineLimitKeepsToolCallContract(t *testing.T) {
 			MaxLoopCycles:         5,
 			MaxInlineToolsPerTurn: 2,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "run four tools")
 	if err != nil {

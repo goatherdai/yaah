@@ -52,15 +52,19 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	b := s.LoopBuilder(prov, mName, compactProvider, compactModel, fallbackProvider, fallbackModel, fallbackProviderName)
 
 	otelEnabled := s.cfg.Observability.Otel.Enabled
-	loop := b.Build(agent.LoopBuildOptions{
-		View:         v,
-		ApprovalMode: s.ApprovalMode(),
-		OtelEnabled:  &otelEnabled,
-		OtelVerbose:  s.cfg.Observability.Otel.Verbose,
-	})
+	// Assemble every per-run callback into the build options so the returned
+	// Loop is immutable after construction (yaah-82w6). The closures that need
+	// the built loop capture the `loop` variable, which Run assigns before any
+	// callback is invoked.
+	var loop *agent.Loop
+	var buildOpts agent.LoopBuildOptions
+	buildOpts.View = v
+	buildOpts.ApprovalMode = s.ApprovalMode()
+	buildOpts.OtelEnabled = &otelEnabled
+	buildOpts.OtelVerbose = s.cfg.Observability.Otel.Verbose
 	// Replay events buffered while no broker was live on this run's view
 	// forwarder, before it starts delivering live broker events.
-	loop.BeforeViewEvents = s.deliverPendingEvents
+	buildOpts.BeforeViewEvents = s.deliverPendingEvents
 
 	// Live occupancy belongs to this interactive loop only. In particular,
 	// the shared builder also serves compact loops, whose summarizer prompt
@@ -68,8 +72,8 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	// only; the existing end-of-run estimate remains the fallback. Cache-only
 	// Anthropic prompts have zero uncached input but positive inclusive occupancy.
 	if ctrl != nil {
-		baseOnUsage := loop.OnUsage
-		loop.OnUsage = func(running types.Usage) {
+		baseOnUsage := b.OnUsage
+		buildOpts.OnUsage = func(running types.Usage) {
 			s.mu.Lock()
 			s.pendingStreamUsage = types.Usage{}
 			s.mu.Unlock()
@@ -80,14 +84,14 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 			s.PublishLiveUsageLocked(running, types.Usage{})
 			s.mu.Unlock()
 		}
-		loop.OnStreamUsage = func(pending types.Usage) {
+		buildOpts.OnStreamUsage = func(pending types.Usage) {
 			running := loop.RunningUsage()
 			s.mu.Lock()
 			s.pendingStreamUsage = pending
 			s.PublishLiveUsageLocked(running, pending)
 			s.mu.Unlock()
 		}
-		loop.OnContextUsage = func(u types.Usage) {
+		buildOpts.OnContextUsage = func(u types.Usage) {
 			if u.InclusivePromptTokens() <= 0 {
 				return
 			}
@@ -104,7 +108,7 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 
 	switch {
 	case apprCall != nil:
-		loop.ApproveCallFn = apprCall
+		buildOpts.ApproveCallFn = apprCall
 	default:
 		if appr != nil || StdinIsInteractive() {
 			// The loop never touches the terminal (yaah-jft9): with no approval
@@ -114,7 +118,7 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 			// is one, else the same stdin prompt PromptWorkspaceAccess uses. A
 			// headless run (piped stdin) gets no wrapper, so the loop reports
 			// that no approval surface exists instead of a refusal nobody made.
-			loop.ApproveFn = s.ApproveWithStdinFallback(appr)
+			buildOpts.ApproveFn = s.ApproveWithStdinFallback(appr)
 		}
 	}
 
@@ -141,13 +145,15 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 		if surface == nil {
 			surface = CtrlSurface{Ch: ctrl}
 		}
-		loop.ContinueAfterMaxIter = func() bool {
+		buildOpts.ContinueAfterMaxIter = func() bool {
 			// The effective cap — the persona-applied budget the loop
 			// was built with — not the raw config value (yaah-21uk.8).
 			maxIter := loop.Config.MaxLoopCycles
 			return control.AskContinue(ctx, surface, maxIter, control.AnswerTimeout)
 		}
 	}
+
+	loop = b.Build(buildOpts)
 
 	s.mu.Lock()
 	s.runningUsage = loop.RunningUsage
@@ -182,9 +188,9 @@ func (s *AgentSession) runPrompt(ctx context.Context, prompt string, parts []typ
 	s.mu.Unlock()
 
 	if ctrl != nil {
-		if loop.Config.Model != mName && fallbackProviderName != "" {
+		if loop.ActiveModel() != mName && fallbackProviderName != "" {
 			select {
-			case ctrl <- &control.Fallback{Provider: fallbackProviderName, Model: loop.Config.Model}:
+			case ctrl <- &control.Fallback{Provider: fallbackProviderName, Model: loop.ActiveModel()}:
 			default:
 			}
 		}

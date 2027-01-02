@@ -40,7 +40,7 @@ func TestToolPanicBecomesAnErrorEnd(t *testing.T) {
 	reg.Register(boom)
 
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
 		Provider: &fakeProvider{responses: []*types.ChatResponse{
 			{Choices: []types.Choice{{
@@ -60,7 +60,7 @@ func TestToolPanicBecomesAnErrorEnd(t *testing.T) {
 		View:      view,
 		Persister: NewSessionPersister(newPersistTestDB(t, sessionID), nil, sessionID),
 		Hooks:     &HookEmitter{},
-	}
+	})
 
 	response, err := loop.Run(context.Background(), "run the panicking tool")
 	if err != nil {
@@ -169,7 +169,7 @@ func TestToolPanicVariantsBecomeErrorEnds(t *testing.T) {
 			reg := tools.NewRegistry()
 			reg.Register(tool)
 			view := &recordingView{}
-			loop := &Loop{
+			loop := newTestLoopFromSpec(loopSpec{
 				Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
 				Provider: &fakeProvider{responses: []*types.ChatResponse{
 					{Choices: []types.Choice{{
@@ -187,7 +187,7 @@ func TestToolPanicVariantsBecomeErrorEnds(t *testing.T) {
 				View:      view,
 				Persister: NewSessionPersister(newPersistTestDB(t, sessionID), nil, sessionID),
 				Hooks:     &HookEmitter{},
-			}
+			})
 			response, err := loop.Run(context.Background(), "run the panicking tool")
 			if err != nil {
 				t.Fatalf("Run returned an error: %v (a panicking tool must not fail the run)", err)

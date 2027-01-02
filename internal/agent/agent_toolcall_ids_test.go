@@ -162,7 +162,7 @@ func TestLoop_duplicateToolCallIDsRenamed(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok", callCnt: &cnt, mu: &mu})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider:  fp,
 		Registry:  reg,
 		Persister: NewSessionPersister(db, nil, sessionID),
@@ -171,7 +171,7 @@ func TestLoop_duplicateToolCallIDsRenamed(t *testing.T) {
 			SessionID:     sessionID,
 			MaxLoopCycles: 5,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "run the same tool twice")
 	if err != nil {

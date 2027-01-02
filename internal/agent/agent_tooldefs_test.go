@@ -20,10 +20,11 @@ func TestBuildToolDefs_cachedAcrossCalls(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(tools.NewLeafTool("read"))
 
-	loop := &Loop{Registry: reg}
+	loop := newTestLoopFromSpec(loopSpec{Registry: reg})
+	rs := loop.newRunState()
 
-	first := loop.buildToolDefs()
-	second := loop.buildToolDefs()
+	first := rs.buildToolDefs()
+	second := rs.buildToolDefs()
 
 	if len(first) != 1 {
 		t.Fatalf("expected 1 tool def, got %d", len(first))
@@ -38,15 +39,16 @@ func TestBuildToolDefs_invalidatedOnRegister(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(tools.NewLeafTool("read"))
 
-	loop := &Loop{Registry: reg}
+	loop := newTestLoopFromSpec(loopSpec{Registry: reg})
+	rs := loop.newRunState()
 
-	before := loop.buildToolDefs()
+	before := rs.buildToolDefs()
 	if len(before) != 1 {
 		t.Fatalf("expected 1 tool def before, got %d", len(before))
 	}
 
 	reg.Register(tools.NewLeafTool("grep"))
-	after := loop.buildToolDefs()
+	after := rs.buildToolDefs()
 
 	if len(after) != 2 {
 		t.Errorf("expected 2 tool defs after registering a new tool, got %d", len(after))
@@ -70,8 +72,8 @@ func TestRegistryGeneration_incrementsOnRegister(t *testing.T) {
 }
 
 func TestBuildToolDefs_nilRegistry(t *testing.T) {
-	loop := &Loop{}
-	if got := loop.buildToolDefs(); got != nil {
+	loop := newTestLoopFromSpec(loopSpec{})
+	if got := loop.newRunState().buildToolDefs(); got != nil {
 		t.Errorf("buildToolDefs with nil registry = %#v, want nil", got)
 	}
 }
@@ -87,7 +89,7 @@ func TestReadOnlyTools_ExposesInspectionSet(t *testing.T) {
 	reg.Register(&tools.GitTool{})
 	reg.Register(&tools.StaticcheckTool{})
 	reg.Register(&tools.PlanTool{})
-	loop := &Loop{Registry: reg}
+	loop := newTestLoopFromSpec(loopSpec{Registry: reg})
 	loop.Config.ToolsLevel = ReadOnlyTools
 	defs := loop.buildToolsForLevel()
 	got := make(map[string]bool, len(defs))
@@ -129,7 +131,7 @@ func TestReadOnlyToolNames_InspectionSet(t *testing.T) {
 // inspection set passes, everything that writes source or runs commands stays
 // out.
 func TestAllowsTool_ReadOnlyLevel(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.Config.ToolsLevel = ReadOnlyTools
 	for _, name := range []string{"read", "grep", "git", "staticcheck", "plan"} {
 		if !loop.allowsTool(name) {

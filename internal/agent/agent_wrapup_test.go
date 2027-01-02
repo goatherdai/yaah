@@ -60,12 +60,12 @@ func TestWrapUp_InjectedBeforeStrip(t *testing.T) {
 		toolCallResponse("c2"),
 		textResponse("final report"),
 	}}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles:   10,
 		MaxToolTurns:    2,
 		WrapUpThreshold: 1}, Provider: fp,
 		Registry: tools.NewRegistry(),
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "do the work")
 	if err != nil {
@@ -101,12 +101,12 @@ func TestWrapUp_Disabled(t *testing.T) {
 		toolCallResponse("c2"),
 		textResponse("done"),
 	}}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles:   10,
 		MaxToolTurns:    2,
 		WrapUpThreshold: -1}, Provider: fp,
 		Registry: tools.NewRegistry(),
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "do the work"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -126,12 +126,12 @@ func TestWrapUp_HardIterationLimit(t *testing.T) {
 		toolCallResponse("c2"),
 		toolCallResponse("c3"),
 	}}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles:   3,
 		MaxToolTurns:    0,
 		WrapUpThreshold: 1}, Provider: fp,
 		Registry: tools.NewRegistry(),
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "run out the clock")
 	if err == nil || !errors.Is(err, MaxIterationsError{}) {
@@ -169,12 +169,12 @@ func TestWrapUp_StrippedTurnCarriesBudgetNotice(t *testing.T) {
 		toolCallResponse("c2"),
 		textResponse("final report"),
 	}}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles:   10,
 		MaxToolTurns:    2,
 		WrapUpThreshold: 1}, Provider: fp,
 		Registry: tools.NewRegistry(),
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "do the work")
 	if err != nil {
@@ -200,12 +200,12 @@ func TestWrapUp_EarlyFinishIsNotBudgetExhausted(t *testing.T) {
 	fp := &fakeProvider{responses: []*types.ChatResponse{
 		textResponse("done"),
 	}}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles:   10,
 		MaxToolTurns:    5,
 		WrapUpThreshold: 1}, Provider: fp,
 		Registry: tools.NewRegistry(),
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "quick question"); err != nil {
 		t.Fatalf("Run() error: %v", err)

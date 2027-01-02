@@ -47,7 +47,7 @@ func TestProviderErrorLabelsProviderAndModel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			l := &Loop{Config: tt.cfg, LLM: tt.llm}
+			l := newTestLoopWithoutModel(loopSpec{Config: tt.cfg, LLM: tt.llm})
 			got := l.providerError(errors.New("boom")).Error()
 			if got != tt.want {
 				t.Fatalf("providerError() = %q, want %q", got, tt.want)
@@ -60,7 +60,7 @@ func TestProviderErrorLabelsProviderAndModel(t *testing.T) {
 // provider was only in flight — the failure belongs to the deadline/cancel
 // path, not to the provider. Mislabeling it sends operators chasing z.ai.
 func TestTurnErrorAttributesExpiredBudget(t *testing.T) {
-	l := &Loop{Config: LoopConfig{ProviderName: "zai", Model: "GLM-5.3-Flash"}}
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{ProviderName: "zai", Model: "GLM-5.3-Flash"}})
 
 	t.Run("deadline exceeded", func(t *testing.T) {
 		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))

@@ -21,11 +21,12 @@ import (
 
 // subscribeEvents subscribes to a loop's broker with room for every event a
 // test publishes, so PublishMustDeliver never has to wait for a reader.
-func subscribeEvents(t *testing.T, loop *Loop) <-chan Event {
+func subscribeEvents(t *testing.T, loop *Loop) (*runState, <-chan Event) {
 	t.Helper()
-	loop.broker = pubsub.NewBroker[Event]()
-	t.Cleanup(loop.broker.Close)
-	return loop.broker.Subscribe("test", 64)
+	rs := loop.newRunState()
+	rs.broker = pubsub.NewBroker[Event]()
+	t.Cleanup(rs.broker.Close)
+	return rs, rs.broker.Subscribe("test", 64)
 }
 
 // drainEvents returns the events published so far. PublishMustDeliver fans out
@@ -91,19 +92,19 @@ func TestNeverStartedToolCallPublishesCancelledPair(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: "ok", callCnt: &ran, mu: &ranMu})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:    LoopConfig{SystemPrompt: "test", SessionID: sessionID},
 		Registry:  reg,
 		Persister: NewSessionPersister(newPersistTestDB(t, sessionID), nil, sessionID),
 		Hooks:     &HookEmitter{},
-	}
-	sub := subscribeEvents(t, loop)
+	})
+	rs, sub := subscribeEvents(t, loop)
 	ctx := withToolCallScope(context.Background(), scope)
 
 	// An executed call first: its key is the one the cancelled call must not
 	// reuse, even though both belong to the same turn.
 	var messages []types.Message
-	loop.executeAndCollect(ctx, []types.ToolCall{{
+	rs.executeAndCollect(ctx, []types.ToolCall{{
 		ID: "call-1", Type: "function",
 		Function: types.ToolCallFn{Name: "echo", Arguments: `{}`},
 	}}, &messages)
@@ -118,7 +119,7 @@ func TestNeverStartedToolCallPublishesCancelledPair(t *testing.T) {
 	defer loop.toolConcurrency.Release()
 	cancelledCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	cancelledResults := loop.executeAndCollect(cancelledCtx, []types.ToolCall{{
+	cancelledResults := rs.executeAndCollect(cancelledCtx, []types.ToolCall{{
 		ID: "call-2", Type: "function",
 		Function: types.ToolCallFn{Name: "echo", Arguments: `{"text":"x"}`},
 	}}, &messages)
@@ -202,8 +203,7 @@ func TestStrippedCallsPublishOnePairEach(t *testing.T) {
 			},
 			apply: func(t *testing.T, step *pipeline.Step, msg *types.Message) {
 				t.Helper()
-				l := &Loop{CtxMgr: &ContextManager{}, Registry: tools.NewRegistry(), Config: LoopConfig{ApprovalMode: "deny"}}
-				l.applyDefaults()
+				l := newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}, Registry: tools.NewRegistry(), Config: LoopConfig{ApprovalMode: "deny"}})
 				if _, err := l.buildPipeline().RunPostModel(context.Background(), msg, step); err != nil {
 					t.Fatalf("approval PostModel: %v", err)
 				}
@@ -258,13 +258,13 @@ func TestStrippedCallsPublishOnePairEach(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := tools.NewRegistry()
 			reg.Register(&fakeTool{name: "read", result: "contents"})
-			loop := &Loop{
+			loop := newTestLoopFromSpec(loopSpec{
 				Config:    LoopConfig{SystemPrompt: "test", SessionID: sessionID},
 				Registry:  reg,
 				Persister: NewSessionPersister(newPersistTestDB(t, sessionID), nil, sessionID),
 				Hooks:     &HookEmitter{},
-			}
-			sub := subscribeEvents(t, loop)
+			})
+			rs, sub := subscribeEvents(t, loop)
 
 			msg := tc.message()
 			step := &pipeline.Step{}
@@ -272,7 +272,7 @@ func TestStrippedCallsPublishOnePairEach(t *testing.T) {
 
 			ctx := withToolCallScope(context.Background(), scope)
 			var messages []types.Message
-			if err := loop.executeToolPhase(ctx, 1, msg, &messages, &step, pipeline.NewPipeline(), trace.Span(nil)); err != nil {
+			if err := rs.executeToolPhase(ctx, 1, msg, &messages, &step, pipeline.NewPipeline(), trace.Span(nil)); err != nil {
 				t.Fatalf("executeToolPhase: %v", err)
 			}
 
@@ -335,14 +335,14 @@ func TestToolEventsCarryTheRunTurnID(t *testing.T) {
 	reg.Register(&fakeTool{name: "echo", result: "ok"})
 
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:    LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
 		Provider:  &fakeProvider{responses: toolCallTurnResponses()},
 		Registry:  reg,
 		View:      view,
 		Persister: NewSessionPersister(newPersistTestDB(t, sessionID), nil, sessionID),
 		Hooks:     &HookEmitter{},
-	}
+	})
 	if _, err := loop.Run(context.Background(), "go"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -396,9 +396,9 @@ func keyScope(key string) string {
 // consumer reads must still say the call failed, or a view settling from
 // Error alone shows a refused call as a success (yaah-77f1).
 func TestPublishStrippedCallNeverEmitsAnEmptyError(t *testing.T) {
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}}
-	sub := subscribeEvents(t, loop)
-	loop.publishStrippedCall(context.Background(), pipeline.StrippedCall{
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}})
+	rs, sub := subscribeEvents(t, loop)
+	rs.publishStrippedCall(context.Background(), pipeline.StrippedCall{
 		Call:    types.ToolCall{ID: "deny-empty", Function: types.ToolCallFn{Name: "bash", Arguments: "{}"}},
 		Result:  types.ToolFailedMsg("deny-empty", "bash", ""),
 		Outcome: types.ToolOutcomeError,

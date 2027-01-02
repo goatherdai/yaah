@@ -81,12 +81,12 @@ func toolCallRunEvents(t *testing.T, prompt string) (starts []*ToolStartEvent, e
 	reg.Register(&fakeTool{name: "echo", result: "ok"})
 
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: fp,
 		Registry: reg,
 		View:     view,
-	}
+	})
 	if _, err := loop.Run(context.Background(), prompt); err != nil {
 		t.Fatalf("Run(%q) error: %v", prompt, err)
 	}
@@ -164,12 +164,12 @@ func TestToolCallKey_OneLoopTwoRunsCannotCollide(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: "ok"})
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: fp,
 		Registry: reg,
 		View:     view,
-	}
+	})
 
 	for _, prompt := range []string{"one", "two"} {
 		if _, err := loop.Run(context.Background(), prompt); err != nil {

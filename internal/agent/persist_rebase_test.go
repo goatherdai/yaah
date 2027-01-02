@@ -174,17 +174,16 @@ func TestSessionPersister_RebaseDeleteFailureKeepsRows(t *testing.T) {
 	}
 }
 
-// TestLoop_applyDefaultsWiresRebase pins that the Loop wires the
-// ContextManager replacement hook to persistence rebasing.
-func TestLoop_applyDefaultsWiresRebase(t *testing.T) {
+// TestLoopWiresRebase pins that the constructor wires the ContextManager
+// replacement hook to persistence rebasing.
+func TestLoopWiresRebase(t *testing.T) {
 	db := newPersistTestDB(t, "sess-wire")
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:    LoopConfig{SessionID: "sess-wire"},
 		Persister: NewSessionPersister(db, nil, "sess-wire"),
-	}
-	loop.applyDefaults()
+	})
 	if loop.CtxMgr == nil || loop.CtxMgr.OnMessagesReplaced == nil {
-		t.Fatal("applyDefaults did not wire OnMessagesReplaced")
+		t.Fatal("constructor did not wire OnMessagesReplaced")
 	}
 
 	loop.Persister.Persist(types.UserMsg("old"))

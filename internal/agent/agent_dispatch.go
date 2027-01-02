@@ -25,7 +25,7 @@ import (
 // executeAndCollect so each branch is individually testable and
 // quality gates can reuse the same supervised path (review A1/B8).
 type toolDispatch struct {
-	loop *Loop
+	loop *runState
 	idx  int
 	call types.ToolCall
 
@@ -60,7 +60,7 @@ type toolDispatch struct {
 }
 
 // newDispatch prepares the per-call state for one tool call.
-func (l *Loop) newDispatch(idx int, call types.ToolCall) *toolDispatch {
+func (l *runState) newDispatch(idx int, call types.ToolCall) *toolDispatch {
 	d := &toolDispatch{loop: l, idx: idx, call: call}
 	d.toolID = l.toolIDGen.Add(1)
 	d.abbreviated = abbreviateArgs(call.Function.Arguments, 80)
@@ -200,7 +200,7 @@ func (d *toolDispatch) run(ctx context.Context, results chan<- toolExecResult) {
 		d.startOnce.Do(func() {
 			model := d.subAgentModel
 			if model == "" {
-				model = l.Config.Model
+				model = l.ActiveModel()
 			}
 			publishStart(model)
 		})
@@ -656,7 +656,7 @@ func (d *toolDispatch) emitSubAgentEnd(res, errStr string, duration time.Duratio
 	l := d.loop
 	model := d.subAgentModel
 	if model == "" {
-		model = l.Config.Model
+		model = l.ActiveModel()
 	}
 	endEvt := &SubAgentEndEvent{
 		SubAgentID:    d.subAgentID,
@@ -746,13 +746,13 @@ func (d *toolDispatch) acquireGateSlot(validatorRole string) {
 // the non-blocking gate acquire trades for deadlock avoidance (yaah-eyh).
 // Reporters that summarise a run can include it; zero means every gate ran
 // inside the configured cap.
-func (l *Loop) UnslottedGateDispatches() int64 { return l.unslottedGates.Load() }
+func (l *runState) UnslottedGateDispatches() int64 { return l.unslottedGates.Load() }
 
 // runGateDispatch executes one validator sub-agent through the
 // supervised dispatch path. It publishes no ToolStart/ToolEnd events:
 // the gate is not a conversation tool call; only SubAgentStart/End
 // events reach views.
-func (l *Loop) runGateDispatch(ctx context.Context, validatorRole, gatePrompt string) (string, error) {
+func (l *runState) runGateDispatch(ctx context.Context, validatorRole, gatePrompt string) (string, error) {
 	gateArgs := fmt.Sprintf(`{"prompt":%q,"role":%q,"description":"quality gate: %s"}`,
 		gatePrompt, validatorRole, validatorRole)
 	gd := l.newDispatch(-1, types.ToolCall{
@@ -794,7 +794,7 @@ func (l *Loop) runGateDispatch(ctx context.Context, validatorRole, gatePrompt st
 	gd.startOnce.Do(func() {
 		model := gd.subAgentModel
 		if model == "" {
-			model = l.Config.Model
+			model = l.ActiveModel()
 		}
 		gd.publishStartFn()(model)
 	})

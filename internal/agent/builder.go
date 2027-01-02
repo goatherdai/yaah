@@ -137,6 +137,24 @@ type LoopBuildOptions struct {
 	// to false (disabled).
 	OtelEnabled *bool
 	OtelVerbose bool
+	// BeforeViewEvents, when set, runs on the BrokerView forwarder goroutine
+	// immediately before this Run's broker events begin (session replay).
+	BeforeViewEvents func()
+	// OnUsage, when set, replaces the builder's OnUsage for this build.
+	OnUsage func(types.Usage)
+	// OnContextUsage, when set, observes exact provider-reported prompt
+	// occupancy for this build.
+	OnContextUsage func(types.Usage)
+	// OnStreamUsage, when set, observes the in-flight streaming-call usage
+	// for this build.
+	OnStreamUsage func(types.Usage)
+	// ApproveCallFn, when set, is the call-aware approval handler.
+	ApproveCallFn func(ctx context.Context, callID, name, args string) bool
+	// ApproveFn, when set, is the plain approval handler.
+	ApproveFn func(name, args string) bool
+	// ContinueAfterMaxIter, when set, is the max-iteration continuation
+	// callback.
+	ContinueAfterMaxIter func() bool
 }
 
 // Build constructs an agent.Loop from the builder's shared state plus
@@ -153,6 +171,10 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 	}
 
 	var optsList []Option
+	onUsage := b.OnUsage
+	if opts.OnUsage != nil {
+		onUsage = opts.OnUsage
+	}
 	optsList = append(optsList,
 		WithModel(b.Model),
 		WithSystemPrompt(b.SystemPrompt),
@@ -169,7 +191,7 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 		WithFollowUps(b.FollowUps),
 		WithSteerQueue(b.SteerQueue),
 		WithFollowUpQueue(b.FollowUpQueue),
-		WithUsageHooks(b.OnUsage, b.OnSubUsage),
+		WithUsageHooks(onUsage, b.OnSubUsage),
 		WithTitleHook(b.OnTitle),
 		WithBackgroundJobs(b.BackgroundJobs),
 		WithConflictTracker(b.ConflictTracker),
@@ -183,10 +205,34 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 			b.SubAgentStuckChildTimeouts,
 		),
 		WithAgentConfig(b.Cfg),
+		assemblyWithBreaker(b.Breaker),
+		// The session's role registry (yaah-1000) and the consolidate seam
+		// are assembly inputs (formerly assigned after construction): they
+		// ride the same validated constructor as every other Loop field.
+		assemblyWithRoleRegistry(b.RoleRegistry),
+		assemblyWithConsolidateFn(b.ConsolidateFn),
 	)
 
 	if opts.ApprovalMode != "" {
 		optsList = append(optsList, WithApprovalMode(opts.ApprovalMode))
+	}
+	if opts.BeforeViewEvents != nil {
+		optsList = append(optsList, WithBeforeViewEvents(opts.BeforeViewEvents))
+	}
+	if opts.OnContextUsage != nil {
+		optsList = append(optsList, WithContextUsageHook(opts.OnContextUsage))
+	}
+	if opts.OnStreamUsage != nil {
+		optsList = append(optsList, WithStreamUsageHook(opts.OnStreamUsage))
+	}
+	if opts.ApproveCallFn != nil {
+		optsList = append(optsList, WithApproveCallFn(opts.ApproveCallFn))
+	}
+	if opts.ApproveFn != nil {
+		optsList = append(optsList, WithApproveFn(opts.ApproveFn))
+	}
+	if opts.ContinueAfterMaxIter != nil {
+		optsList = append(optsList, WithContinueAfterMaxIter(opts.ContinueAfterMaxIter))
 	}
 	if b.Temperature != nil || b.TopP != nil {
 		optsList = append(optsList, WithSampling(b.Temperature, b.TopP))
@@ -201,16 +247,9 @@ func (b *LoopBuilder) Build(opts LoopBuildOptions) *Loop {
 		optsList = append(optsList, WithSavedAllow(b.SavedAllow))
 	}
 
-	loop := NewLoop(b.Provider, b.Registry, optsList...)
-	loop.Breaker = b.Breaker
-	// The session's role registry (yaah-1000) is set after construction, like
-	// the consolidate seam below: it is session state, not a tuning knob.
-	loop.roles = b.RoleRegistry
-	// Assigned after construction because buildPipeline reads it lazily at
-	// Run: the consolidate nudge's dispatcher is wired by the composition
-	// root, which is outside the option list.
-	loop.ConsolidateFn = b.ConsolidateFn
-	return loop
+	// Every field is now final at construction: the validated constructor
+	// applies the option list and no caller mutates the assembled Loop.
+	return NewLoop(b.Provider, b.Registry, optsList...)
 }
 
 // ResolveCompactProvider wraps a compact provider with OTel instrumentation

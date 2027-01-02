@@ -14,14 +14,14 @@ func newCommandGateTestLoop(mode string, subagent bool) *Loop {
 	// Register explicitly so the AST authorization tests are platform-neutral;
 	// no command is executed in this file.
 	reg.Register(&tools.BashTool{})
-	return &Loop{
+	return newTestLoopFromSpec(loopSpec{
 		Registry: reg,
 		Config: LoopConfig{
 			ApprovalMode: mode,
 			ToolsLevel:   FullTools,
 			IsSubAgent:   subagent,
 		},
-	}
+	})
 }
 
 func TestAuthorizeCommandGateTriState(t *testing.T) {
@@ -126,7 +126,7 @@ func TestAuthorizeWakeCommandResources(t *testing.T) {
 	reg.Register(&tools.WatchTool{})
 	reg.Register(&tools.WaitForTool{})
 	newLoop := func(mode string, rules permissions.Rules) *Loop {
-		return &Loop{Registry: reg, Config: LoopConfig{ApprovalMode: mode, ToolsLevel: FullTools, Permissions: rules}}
+		return newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{ApprovalMode: mode, ToolsLevel: FullTools, Permissions: rules}})
 	}
 
 	for _, tool := range []string{"watch", "wait_for"} {
@@ -155,7 +155,7 @@ func TestAuthorizeWakeCommandResources(t *testing.T) {
 func TestResourceForWrappedToolWithoutExtractorKeepsLegacyFallback(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(tools.NewRecordingTool(&tools.BashTool{}, nil))
-	l := &Loop{Registry: reg, Config: LoopConfig{ToolsLevel: FullTools}}
+	l := newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{ToolsLevel: FullTools}})
 	args := `{"command":"git push origin main"}`
 	if got := l.resourceFor("bash", args); got != "git push origin main" {
 		t.Fatalf("wrapped resource = %q, want legacy command resource", got)

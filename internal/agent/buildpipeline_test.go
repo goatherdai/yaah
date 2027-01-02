@@ -4,16 +4,15 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/goatherdai/yaah/internal/agent/events"
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/tools"
 )
 
 func TestBuildPipeline_SubAgentUsesSubAgentPipeline(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		CtxMgr: &ContextManager{},
 		Config: LoopConfig{IsSubAgent: true, SessionID: "sub-test"},
-	}
+	})
 
 	names := l.buildPipeline().MiddlewareNames()
 
@@ -35,13 +34,12 @@ func TestBuildPipeline_SubAgentUsesSubAgentPipeline(t *testing.T) {
 }
 
 func TestBuildPipeline_SharesToolConcurrencyInstance(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		CtxMgr: &ContextManager{},
 		Config: LoopConfig{MaxToolConcurrency: 4},
-	}
-	l.applyDefaults()
+	})
 	if l.toolConcurrency == nil {
-		t.Fatal("applyDefaults did not create toolConcurrency")
+		t.Fatal("constructor did not create toolConcurrency")
 	}
 	p := l.buildPipeline()
 	mw := p.Find("tool_concurrency")
@@ -54,13 +52,12 @@ func TestBuildPipeline_SharesToolConcurrencyInstance(t *testing.T) {
 }
 
 func TestToPipelineConfig_ApprovalHooksWired(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		CtxMgr:    &ContextManager{},
 		Registry:  tools.NewRegistry(),
 		Config:    LoopConfig{ApprovalMode: "ask"},
 		ApproveFn: func(string, string) bool { return true },
-	}
-	l.Hooks = events.NewHookEmitter("", "")
+	})
 	cfg := l.toPipelineConfig()
 	if cfg.ApprovalAuthorize == nil || cfg.ApprovalApprove == nil || cfg.ApprovalEmitDeny == nil {
 		t.Fatal("approval callbacks not wired into PipelineConfig")
@@ -74,14 +71,14 @@ func TestToPipelineConfig_ApprovalHooksWired(t *testing.T) {
 	// With no approval surface the prompt is not wired at all: the
 	// middleware denies asks as unavailable instead of reporting a user
 	// refusal nobody made (yaah-jft9).
-	headless := (&Loop{CtxMgr: &ContextManager{}}).toPipelineConfig()
+	headless := (newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}})).toPipelineConfig()
 	if headless.ApprovalApprove != nil {
 		t.Error("a loop without an approval surface must not wire ApprovalApprove")
 	}
 }
 
 func TestBuildPipeline_OrchestratorUsesDefault(t *testing.T) {
-	l := &Loop{CtxMgr: &ContextManager{}}
+	l := newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}})
 
 	names := l.buildPipeline().MiddlewareNames()
 

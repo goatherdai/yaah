@@ -14,14 +14,14 @@ import (
 func TestPostureConformanceMatrix(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	loopFor := func(mcpApproval string, perms permissions.Rules) *Loop {
-		return &Loop{
+		return newTestLoopFromSpec(loopSpec{
 			Registry: reg,
 			Config: LoopConfig{
 				MCPApproval:  mcpApproval,
 				MCPToolNames: map[string]bool{"mcp_remote": true},
 				Permissions:  perms,
 			},
-		}
+		})
 	}
 
 	cases := []struct {
@@ -195,7 +195,7 @@ func TestPostureMigrationMatrix(t *testing.T) {
 			// DangerClassifier, which is why the MCP posture exists.
 			reg.Register(&tools.GitTool{})
 			reg.Register(&fakeRemoteTool{name: mcpToolName})
-			l := &Loop{
+			l := newTestLoopFromSpec(loopSpec{
 				Registry: reg,
 				Config: LoopConfig{
 					ToolsLevel:   tc.tools,
@@ -205,7 +205,7 @@ func TestPostureMigrationMatrix(t *testing.T) {
 					IsSubAgent:   tc.sub,
 					Permissions:  tc.rules,
 				},
-			}
+			})
 
 			d := l.Authorize(tc.tool, tc.args)
 			if d.Gate != tc.wantGate {

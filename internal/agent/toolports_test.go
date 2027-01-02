@@ -58,8 +58,9 @@ func TestLoopRunsAgainstFakeRegistry(t *testing.T) {
 		gen: 1,
 	}
 	loop := NewLoop(nil, reg)
+	rs := loop.newRunState()
 
-	defs := loop.buildToolDefs()
+	defs := rs.buildToolDefs()
 	if len(defs) != 2 {
 		t.Fatalf("tool defs = %d, want 2", len(defs))
 	}
@@ -80,9 +81,9 @@ func TestLoopRunsAgainstFakeRegistry(t *testing.T) {
 		t.Error("a tool without DangerClassifier must not be dangerous")
 	}
 
-	loop.toolDefsCache = nil
+	rs.toolDefsCache = nil
 	reg.gen = 2
-	if got := loop.buildToolDefs(); len(got) != 2 {
+	if got := rs.buildToolDefs(); len(got) != 2 {
 		t.Errorf("defs after generation bump = %d, want 2", len(got))
 	}
 
@@ -102,7 +103,7 @@ func TestTypedNilRegistryBehavesAsAbsent(t *testing.T) {
 	if !registryNil(loop.Registry) {
 		t.Fatal("constructor kept a typed-nil registry as a non-nil port")
 	}
-	if defs := loop.buildToolDefs(); defs != nil {
+	if defs := loop.newRunState().buildToolDefs(); defs != nil {
 		t.Errorf("tool defs with no registry = %v, want nil", defs)
 	}
 	if got := loop.readOnlyTools(); got != nil {
@@ -117,8 +118,8 @@ func TestTypedNilRegistryBehavesAsAbsent(t *testing.T) {
 		t.Error("NewSubAgentLoop kept a typed-nil registry")
 	}
 
-	direct := &Loop{Registry: nilConcrete}
-	if defs := direct.buildToolDefs(); defs != nil {
+	direct := newTestLoopFromSpec(loopSpec{Registry: nilConcrete})
+	if defs := direct.newRunState().buildToolDefs(); defs != nil {
 		t.Errorf("direct field: tool defs = %v, want nil", defs)
 	}
 	if got := direct.readOnlyTools(); got != nil {

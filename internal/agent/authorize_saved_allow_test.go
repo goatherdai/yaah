@@ -19,7 +19,7 @@ func TestAuthorizeSensitiveAskSkipsSavedAllow(t *testing.T) {
 	consulted := 0
 	newLoop := func(rules permissions.Rules) *Loop {
 		consulted = 0
-		return &Loop{
+		return newTestLoopFromSpec(loopSpec{
 			Registry: tools.NewRegistry(),
 			Config: LoopConfig{
 				ToolsLevel:  FullTools,
@@ -29,7 +29,7 @@ func TestAuthorizeSensitiveAskSkipsSavedAllow(t *testing.T) {
 					return true // a store row that would approve anything
 				},
 			},
-		}
+		})
 	}
 	askEdit := permissions.Rules{{Tool: "edit", Effect: permissions.Ask}}
 

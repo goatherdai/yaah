@@ -56,16 +56,15 @@ func TestLoop_swapTrimRebasesPersistence(t *testing.T) {
 		types.UserMsg("current ask"),
 	}
 	fallback := &swapTrimFallback{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:           LoopConfig{SessionID: sessionID, Model: "primary-model", MaxRetries: 2},
 		Persister:        NewSessionPersister(db, nil, sessionID),
 		Provider:         swapTrimPrimary{},
 		FallbackProvider: fallback,
 		State:            LoopState{Messages: history},
-	}
-	loop.applyDefaults()
+	})
 	if loop.LLM == nil || loop.LLM.OnMessagesReplaced == nil || loop.LLM.CanonicalMessages == nil {
-		t.Fatal("applyDefaults did not wire the swap-trim seams onto the LLM client")
+		t.Fatal("constructor did not wire the swap-trim seams onto the LLM client")
 	}
 
 	for _, m := range history {

@@ -1,11 +1,19 @@
 package agent
 
 import (
+	"context"
+	"errors"
 	"time"
 
+	"github.com/goatherdai/yaah/internal/agent/events"
+	"github.com/goatherdai/yaah/internal/agent/llm"
+	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/promptqueue"
+	"github.com/goatherdai/yaah/internal/providerhealth"
+	"github.com/goatherdai/yaah/internal/providers"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -18,6 +26,14 @@ type Option func(*Loop)
 // struct literal previously duplicated across the CLI entrypoints
 // (wiring.go, serve.go, tui.go).
 func NewLoop(provider Provider, registry ToolRegistry, opts ...Option) *Loop {
+	return newLoop(provider, registry, opts...)
+}
+
+// newLoop is the single validating constructor behind NewLoop,
+// LoopBuilder.Build, and NewSubAgentLoop. It applies every option, finalizes
+// the immutable defaults (finding F2/F9), and records the validation verdict
+// so Run refuses an invalid assembly rather than lazily repairing it.
+func newLoop(provider Provider, registry ToolRegistry, opts ...Option) *Loop {
 	l := &Loop{
 		Provider: provider,
 		Registry: normalizeRegistry(registry),
@@ -25,7 +41,151 @@ func NewLoop(provider Provider, registry ToolRegistry, opts ...Option) *Loop {
 	for _, opt := range opts {
 		opt(l)
 	}
+	l.applyAssemblyDefaults()
+	l.validationErr = l.Validate()
 	return l
+}
+
+// Validate checks the assembled Loop invariants. A non-empty Config.Model is
+// required: the engine no longer silently selects a vendor default model.
+func (l *Loop) Validate() error {
+	if l.Config.Model == "" {
+		return errors.New("agent: Loop requires Config.Model (no vendor model default is selected)")
+	}
+	return nil
+}
+
+// applyAssemblyDefaults materializes the immutable defaults and eagerly creates
+// every collaborator at assembly time, so Config and collaborators are final
+// once the Loop is assembled and no Run ever lazily creates or repairs them.
+func (l *Loop) applyAssemblyDefaults() {
+	if l.State.CompactionBudgetMultiplier <= 0 {
+		l.State.CompactionBudgetMultiplier = 1.0
+	}
+	if l.Config.MaxLoopCycles <= 0 {
+		l.Config.MaxLoopCycles = 50
+	}
+	if l.Config.WrapUpThreshold == 0 {
+		l.Config.WrapUpThreshold = 1
+	}
+	if l.Config.RetryBackoff <= 0 {
+		l.Config.RetryBackoff = time.Second
+	}
+	if l.Config.LoopDetectCount <= 0 {
+		l.Config.LoopDetectCount = 5
+	}
+	if l.Config.LoopDetectWindow <= 0 {
+		l.Config.LoopDetectWindow = 10
+	}
+	if l.Hooks == nil {
+		l.Hooks = events.NewHookEmitter("", l.Config.SessionID)
+	}
+	if l.Persister == nil {
+		l.Persister = NewSessionPersister(nil, nil, l.Config.SessionID)
+	}
+	if l.CtxMgr == nil {
+		l.CtxMgr = NewContextManager(l.Provider, l.Config.Model)
+	}
+	if l.CtxMgr.Provider == nil {
+		l.CtxMgr.Provider = l.Provider
+	}
+	if l.CtxMgr.CompactProvider == nil {
+		l.CtxMgr.CompactProvider = l.CompactProvider
+	}
+	if l.CtxMgr.Model == "" {
+		l.CtxMgr.Model = l.Config.Model
+	}
+	if l.CtxMgr.CompactModel == "" {
+		l.CtxMgr.CompactModel = l.Config.CompactModel
+	}
+	if l.CtxMgr.CompactMaxMessages == 0 {
+		l.CtxMgr.CompactMaxMessages = l.Config.CompactMaxMessages
+	}
+	l.CtxMgr.State = &l.State
+	l.CtxMgr.OnMessagesReplaced = l.rebasePersistence
+	l.CtxMgr.ContextWindow = l.Config.ContextWindow
+	l.CtxMgr.CompactionThreshold = l.Config.CompactionThreshold
+	l.CtxMgr.RawCompactionThreshold = l.Config.RawCompactionThreshold
+	l.CtxMgr.EstimateFactor = l.Config.EstimateFactor
+	l.CtxMgr.SystemPrompt = l.Config.SystemPrompt
+	l.CtxMgr.SessionID = l.Config.SessionID
+	l.CtxMgr.OtelEnabled = l.Config.OtelEnabled
+	l.CtxMgr.SpillDir = l.Config.ToolSpillDir
+	l.CtxMgr.DB = l.Persister.DB()
+	if l.CtxMgr.ReasoningProtectTurns <= 0 {
+		l.CtxMgr.ReasoningProtectTurns = 2
+	}
+	// Wire compaction functions so ContextManager can satisfy the
+	// pipeline.Compactor interface and handle chunked fallback. Both
+	// paths run against an isolated state view and return the compacted
+	// slice — the loop's message state has a single writer (B6).
+	l.CtxMgr.compactFn = l.compactMessagesIsolated
+	l.CtxMgr.EnsurePruner()
+
+	if l.Config.MaxToolConcurrency > 0 && l.toolConcurrency == nil {
+		l.toolConcurrency = pipeline.NewToolConcurrencyMiddleware(l.Config.MaxToolConcurrency)
+	}
+	if l.Config.MaxSubAgentConcurrency > 0 && l.subAgentSem == nil {
+		l.subAgentSem = make(chan struct{}, l.Config.MaxSubAgentConcurrency)
+	}
+
+	// Create the LLM client eagerly at assembly. The per-run binding only
+	// rebinds its broker-dependent callbacks (OnToken/OnThinking/
+	// OnStreamUsage); no Run ever constructs or repairs the client.
+	if l.LLM == nil {
+		l.LLM = &llm.Client{
+			Provider:             l.Provider,
+			FallbackProvider:     l.FallbackProvider,
+			Breaker:              l.Breaker,
+			ProviderName:         l.Config.ProviderName,
+			FallbackProviderName: l.Config.FallbackProviderName,
+			Model:                l.Config.Model,
+			FallbackModel:        l.FallbackModel,
+			MaxRetries:           l.Config.MaxRetries,
+			RetryBackoff:         l.Config.RetryBackoff,
+			ContextWindow:        l.Config.ContextWindow,
+			SessionID:            l.Config.SessionID,
+			// The two seams the LLM client must not own itself: the provider
+			// context key and the tool-layer heartbeat are injected here, so
+			// internal/agent/llm imports neither package (yaah-9RCG).
+			SessionIDFn:    providers.WithSessionID,
+			Heartbeat:      jobs.SendHeartbeat,
+			Compact:        l.llmCompact,
+			Trim:           l.llmTrim,
+			StripReasoning: l.StripAllReasoning,
+			// The swap trim replaces the replayed history wholesale, so it
+			// must go through the same persistence rebase compaction uses:
+			// otherwise the discarded rows survive in the DB and a resumed
+			// session reloads the foreign history the trim just dropped.
+			OnMessagesReplaced: l.rebasePersistence,
+			// The request alone cannot name the operator's current request
+			// once the loop appends a transient wrap-up/budget notice; the
+			// canonical history can (yaah-1109 review).
+			CanonicalMessages: l.canonicalMessages,
+			OtelEnabled:       l.Config.OtelEnabled,
+			OtelVerbose:       l.Config.OtelVerbose,
+		}
+	}
+}
+
+// withBreaker is an assembly option for the session-shared provider-health
+// registry (formerly LoopBuilder.Build's post-construction loop.Breaker =).
+func assemblyWithBreaker(b *providerhealth.Registry) Option {
+	return func(l *Loop) { l.Breaker = b }
+}
+
+// withRoleRegistry is an assembly option for the session's own role registry
+// (yaah-1000), session state rather than a tuning knob (formerly assigned
+// after construction by LoopBuilder.Build).
+func assemblyWithRoleRegistry(r *subagent.RoleRegistry) Option {
+	return func(l *Loop) { l.roles = r }
+}
+
+// withConsolidateFn is an assembly option for the consolidate nudge's
+// dispatcher (formerly assigned after construction by LoopBuilder.Build so
+// buildPipeline reads it lazily at Run).
+func assemblyWithConsolidateFn(fn func(ctx context.Context, kind string)) Option {
+	return func(l *Loop) { l.ConsolidateFn = fn }
 }
 
 // WithModel sets the model name.
@@ -179,6 +339,40 @@ func WithTitleHook(onTitle func(title string, updatedAt int64)) Option {
 	return func(l *Loop) { l.OnTitle = onTitle }
 }
 
+// WithBeforeViewEvents sets the callback that runs on the BrokerView
+// forwarder goroutine immediately before this Run's broker events begin.
+func WithBeforeViewEvents(fn func()) Option {
+	return func(l *Loop) { l.BeforeViewEvents = fn }
+}
+
+// WithContextUsageHook sets the exact provider-reported prompt-occupancy
+// observer (read-only: never changes cumulative usage or the Last* state).
+func WithContextUsageHook(fn func(types.Usage)) Option {
+	return func(l *Loop) { l.OnContextUsage = fn }
+}
+
+// WithStreamUsageHook sets the in-flight streaming-call usage observer (not
+// folded into loop totals).
+func WithStreamUsageHook(fn func(types.Usage)) Option {
+	return func(l *Loop) { l.OnStreamUsage = fn }
+}
+
+// WithApproveFn sets the plain approval handler.
+func WithApproveFn(fn func(name, args string) bool) Option {
+	return func(l *Loop) { l.ApproveFn = fn }
+}
+
+// WithApproveCallFn sets the call-aware approval handler (takes precedence
+// over WithApproveFn).
+func WithApproveCallFn(fn func(ctx context.Context, callID, name, args string) bool) Option {
+	return func(l *Loop) { l.ApproveCallFn = fn }
+}
+
+// WithContinueAfterMaxIter sets the max-iteration continuation callback.
+func WithContinueAfterMaxIter(fn func() bool) Option {
+	return func(l *Loop) { l.ContinueAfterMaxIter = fn }
+}
+
 // WithConflictTracker sets the file conflict tracker.
 func WithConflictTracker(t toolcontract.ConflictDetector) Option {
 	return func(l *Loop) {
@@ -279,7 +473,7 @@ type AgentConfig struct {
 }
 
 // WithAgentConfig applies all tuning parameters from an AgentConfig.
-// Zero values are left unset (applyDefaults fills them later).
+// Zero values are left unset (the assembly constructor fills the defaults).
 func WithAgentConfig(cfg AgentConfig) Option {
 	return func(l *Loop) {
 		l.Config.ProviderName = cfg.ProviderName

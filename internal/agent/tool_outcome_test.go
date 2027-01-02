@@ -36,7 +36,7 @@ func TestTruncateToolResultFlagIsTheCuttersVerdict(t *testing.T) {
 		{"line cap only: longer than the original, still cut", lineCapped, true},
 		{"byte cap only", byteCapped, true},
 	}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}})
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			out, cut := loop.truncateToolResultFlag(tc.result)
@@ -75,12 +75,12 @@ func TestToolEndEventReportsTruncation(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: big})
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: fp,
 		Registry: reg,
 		View:     view,
-	}
+	})
 	if _, err := loop.Run(context.Background(), "go"); err != nil {
 		t.Fatalf("Run error: %v", err)
 	}
@@ -125,12 +125,12 @@ func TestToolEndEventCarriesOutcome(t *testing.T) {
 			// measured-execution-time assertion below (yaah-9pch).
 			reg.Register(&fakeTool{name: "echo", result: "ok", err: tc.toolErr, delay: 20 * time.Millisecond})
 			view := &recordingView{}
-			loop := &Loop{
+			loop := newTestLoopFromSpec(loopSpec{
 				Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 				Provider: fp,
 				Registry: reg,
 				View:     view,
-			}
+			})
 			if _, err := loop.Run(context.Background(), "go"); err != nil {
 				t.Fatalf("Run error: %v", err)
 			}
