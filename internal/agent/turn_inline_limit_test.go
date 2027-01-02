@@ -58,6 +58,7 @@ func TestLoop_inlineLimitKeepsToolCallContract(t *testing.T) {
 			SystemPrompt:          "You are helpful.",
 			MaxLoopCycles:         5,
 			MaxInlineToolsPerTurn: 2,
+			ApprovalMode:          "allow",
 		},
 	})
 

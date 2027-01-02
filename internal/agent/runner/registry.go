@@ -330,12 +330,13 @@ func buildSubAgentRegistry(opts taskRunnerOpts, profile subagent.RoleProfile, ro
 			// address, neither of which a leaf constructor can supply, and
 			// an unbound relay would let a worker claim it coordinated.
 			//
-			// It is not filtered by the egress gate and must not be: it
-			// makes no network call (it is not in hostNetworkLeafTools), so
-			// a deny_all dispatch — the coop arm's own configuration —
-			// still coordinates. Without the bus the name is skipped
-			// silently, like a memory_* tool with no store: a role that
-			// opted in keeps working unchanged on every other arm.
+			// It is not filtered by the egress gate and must not be:
+			// tools.LeafToolUsesHostNetwork("relay") is false (its policy
+			// carries no HostNetwork flag), so a deny_all dispatch — the
+			// coop arm's own configuration — still coordinates. Without
+			// the bus the name is skipped silently, like a memory_* tool
+			// with no store: a role that opted in keeps working unchanged
+			// on every other arm.
 			if opts.coop != nil && opts.relayID != "" {
 				reg.Register(&tools.RelayTool{Bus: opts.coop, From: opts.relayID})
 			}

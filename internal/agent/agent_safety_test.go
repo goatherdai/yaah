@@ -125,9 +125,10 @@ func TestClassifyDanger_ShellToolsPlatformIndependent(t *testing.T) {
 			t.Errorf("Authorize(%q) = %v on empty registry; shell tools must always gate", name, got)
 		}
 	}
-	// Unknown non-shell names stay ungated.
-	if got := l.Authorize("mystery", "{}").Gate; got != pipeline.GatePass {
-		t.Error("unknown tool names should not be gated")
+	// Unknown non-shell names fail closed: they are dangerous, so the global
+	// approval posture gates them.
+	if got := l.Authorize("mystery", "{}").Gate; got != pipeline.GateAsk {
+		t.Error("unknown tool names must fail closed as dangerous")
 	}
 }
 
@@ -190,10 +191,10 @@ func TestClassifyDanger_MCPToolsGatedByPolicy(t *testing.T) {
 			t.Errorf("ruleset allow must not downgrade MCP ask = %v, want GateAsk", got)
 		}
 	}
-	// A name that is neither registered nor MCP-known stays ungated even
-	// under deny — the policy applies to identified MCP tools only.
-	if got := newLoop("deny", false).Authorize("unknown_tool", "{}").Gate; got != pipeline.GatePass {
-		t.Error("deny policy must not gate unknown non-MCP names")
+	// A name that is neither registered nor MCP-known fails closed as
+	// dangerous and answers to the global approval posture, not to MCP policy.
+	if got := newLoop("deny", false).Authorize("unknown_tool", "{}").Gate; got != pipeline.GateAsk {
+		t.Error("unknown non-MCP names must fail closed as dangerous")
 	}
 }
 

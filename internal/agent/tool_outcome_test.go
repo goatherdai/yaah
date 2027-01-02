@@ -76,7 +76,7 @@ func TestToolEndEventReportsTruncation(t *testing.T) {
 	reg.Register(&fakeTool{name: "echo", result: big})
 	view := &recordingView{}
 	loop := newTestLoopFromSpec(loopSpec{
-		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
+		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, ApprovalMode: "allow"},
 		Provider: fp,
 		Registry: reg,
 		View:     view,
@@ -126,7 +126,7 @@ func TestToolEndEventCarriesOutcome(t *testing.T) {
 			reg.Register(&fakeTool{name: "echo", result: "ok", err: tc.toolErr, delay: 20 * time.Millisecond})
 			view := &recordingView{}
 			loop := newTestLoopFromSpec(loopSpec{
-				Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
+				Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, ApprovalMode: "allow"},
 				Provider: fp,
 				Registry: reg,
 				View:     view,

@@ -1,10 +1,37 @@
 package tools
 
-import "testing"
+import (
+	"testing"
 
-// capability_test.go is the enforcement for capability.go: a tool added
-// without a policy, a mutating/executing tool without a danger declaration, or
-// a policy claiming a classifier the tool does not implement fails here.
+	"github.com/goatherdai/yaah/internal/toolcontract"
+)
+
+// capability_test.go is the enforcement for the capability policy table
+// (internal/toolcontract/capability.go): a built-in or cmd-level tool added
+// without a policy, a mutating/executing/network tool without a danger
+// declaration, or a policy claiming a classifier the tool does not implement
+// fails here.
+
+// checkPolicyEffects enforces the policy invariants that do not need the
+// concrete tool implementation, so they hold for both the built-in inventory
+// and the cmd-level tools (which live in cmd/yaah and are not tools.Tool
+// values this package can inspect).
+func checkPolicyEffects(t *testing.T, name string, p Policy) {
+	t.Helper()
+	if p.Effects&(EffectMutate|EffectExec|EffectNetwork) != 0 && p.Danger == DangerPolicyNone {
+		t.Errorf("%s mutates, executes or reaches the network but declares no danger policy", name)
+	}
+	switch p.Danger {
+	case DangerPolicySafe:
+		if p.Reason == "" {
+			t.Errorf("%s declares DangerPolicySafe without a reason", name)
+		}
+	case DangerPolicyAlways:
+		if name != "bash" && name != "powershell" {
+			t.Errorf("%s declares DangerPolicyAlways; only the shell tools are platform-independent gates", name)
+		}
+	}
+}
 
 func TestToolPolicyCoverage(t *testing.T) {
 	seen := make(map[string]bool)
@@ -16,31 +43,36 @@ func TestToolPolicyCoverage(t *testing.T) {
 		seen[name] = true
 		p, ok := PolicyFor(name)
 		if !ok {
-			t.Errorf("%s has no capability policy; add one to capability.go", name)
+			t.Errorf("%s has no capability policy; add one to internal/toolcontract/capability.go", name)
 			continue
 		}
-		if p.Effects&(EffectMutate|EffectExec|EffectNetwork) != 0 && p.Danger == DangerPolicyNone {
-			t.Errorf("%s mutates, executes or reaches the network but declares no danger policy", name)
-		}
+		checkPolicyEffects(t, name, p)
 		if p.ExecutesCommands {
 			if _, ok := tool.(CommandAssessor); !ok {
 				t.Errorf("%s declares ExecutesCommands but does not implement CommandAssessor", name)
 			}
 		}
-		switch p.Danger {
-		case DangerPolicyClassifier:
+		if p.Danger == DangerPolicyClassifier {
 			if _, ok := tool.(DangerClassifier); !ok {
 				t.Errorf("%s declares DangerPolicyClassifier but does not implement DangerClassifier", name)
 			}
-		case DangerPolicySafe:
-			if p.Reason == "" {
-				t.Errorf("%s declares DangerPolicySafe without a reason", name)
-			}
-		case DangerPolicyAlways:
-			if name != "bash" && name != "powershell" {
-				t.Errorf("%s declares DangerPolicyAlways; only the shell tools are platform-independent gates", name)
-			}
 		}
+	}
+	// The cmd-level tools (cmd/yaah) never appear in allBuiltinTools, but the
+	// danger gate reads the same policy table for them, so a missing row makes
+	// every call fail closed as dangerous. Require a row for every name the
+	// composition root registers at cmd level.
+	for _, name := range toolcontract.CmdLevelToolNames() {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		p, ok := PolicyFor(name)
+		if !ok {
+			t.Errorf("%s (cmd-level tool) has no capability policy; add one to internal/toolcontract/capability.go", name)
+			continue
+		}
+		checkPolicyEffects(t, name, p)
 	}
 	for name := range Policies() {
 		if !seen[name] {

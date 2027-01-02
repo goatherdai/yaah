@@ -170,6 +170,7 @@ func TestLoop_duplicateToolCallIDsRenamed(t *testing.T) {
 			SystemPrompt:  "You are helpful.",
 			SessionID:     sessionID,
 			MaxLoopCycles: 5,
+			ApprovalMode:  "allow",
 		},
 	})
 

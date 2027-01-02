@@ -118,12 +118,12 @@ func TestReadOnlyToolNames_InspectionSet(t *testing.T) {
 		"diff", "question", "git", "staticcheck", "plan",
 	}
 	for _, name := range want {
-		if !readOnlyToolNames[name] {
+		if !isInspectionTool(name) {
 			t.Errorf("inspection set is missing %q", name)
 		}
 	}
-	if len(readOnlyToolNames) != len(want) {
-		t.Errorf("inspection set has %d entries, want %d: %v", len(readOnlyToolNames), len(want), readOnlyToolNames)
+	if got := InspectionSetNames(); len(got) != len(want) {
+		t.Errorf("inspection set has %d entries, want %d: %v", len(got), len(want), got)
 	}
 }
 

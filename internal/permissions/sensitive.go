@@ -14,8 +14,8 @@ import (
 // `go_outline` extracts source, so each can hand back a secrets file's
 // contents without mutating anything.
 var FileTargetTools = func() map[string]bool {
-	m := make(map[string]bool, len(MutatingFileTools)+6)
-	for name := range MutatingFileTools {
+	m := make(map[string]bool, len(MutatingFileTools())+6)
+	for name := range MutatingFileTools() {
 		m[name] = true
 	}
 	for _, name := range []string{"read", "tail", "grep", "json_query", "diff", "go_outline"} {

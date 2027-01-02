@@ -396,7 +396,7 @@ func TestLoop_toolResultTruncation(t *testing.T) {
 	// Add a tool that returns a long result
 	reg.Register(&fakeTool{name: "echo", result: longText})
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
-		MaxLoopCycles: 5, ToolSpillDir: t.TempDir()}, Provider: fp,
+		MaxLoopCycles: 5, ToolSpillDir: t.TempDir(), ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -460,7 +460,7 @@ func TestLoop_toolResultNotTruncatedWithinLimits(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: shortText})
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
-		MaxLoopCycles: 5}, Provider: fp,
+		MaxLoopCycles: 5, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -585,7 +585,7 @@ func TestLoop_loopDetection(t *testing.T) {
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:    10,
 		LoopDetectCount:  3,
-		LoopDetectWindow: 5}, Provider: fp,
+		LoopDetectWindow: 5, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -683,7 +683,7 @@ func TestLoop_noFalsePositiveOnDifferentArgs(t *testing.T) {
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:    10,
 		LoopDetectCount:  3,
-		LoopDetectWindow: 5}, Provider: fp,
+		LoopDetectWindow: 5, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -733,7 +733,7 @@ func TestLoop_parallelToolExecution(t *testing.T) {
 	reg.Register(&fakeTool{name: "slow1", result: "result1", delay: 100 * time.Millisecond, callCnt: &cnt, mu: &mu})
 	reg.Register(&fakeTool{name: "slow2", result: "result2", delay: 100 * time.Millisecond, callCnt: &cnt, mu: &mu})
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
-		MaxLoopCycles: 5}, Provider: fp,
+		MaxLoopCycles: 5, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -809,7 +809,7 @@ func TestLoop_toolConcurrencyCapEnforced(t *testing.T) {
 
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:      5,
-		MaxToolConcurrency: cap}, Provider: fp,
+		MaxToolConcurrency: cap, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 
@@ -898,7 +898,7 @@ func TestLoop_tokenUsageTracking(t *testing.T) {
 
 	reg := tools.NewRegistry()
 	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
-		MaxLoopCycles: 5}, Provider: fp,
+		MaxLoopCycles: 5, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 	})
 

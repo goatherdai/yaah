@@ -41,7 +41,7 @@ func TestToolPanicBecomesAnErrorEnd(t *testing.T) {
 
 	view := &recordingView{}
 	loop := newTestLoopFromSpec(loopSpec{
-		Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
+		Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID, ApprovalMode: "allow"},
 		Provider: &fakeProvider{responses: []*types.ChatResponse{
 			{Choices: []types.Choice{{
 				Message: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{
@@ -170,7 +170,7 @@ func TestToolPanicVariantsBecomeErrorEnds(t *testing.T) {
 			reg.Register(tool)
 			view := &recordingView{}
 			loop := newTestLoopFromSpec(loopSpec{
-				Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
+				Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID, ApprovalMode: "allow"},
 				Provider: &fakeProvider{responses: []*types.ChatResponse{
 					{Choices: []types.Choice{{
 						Message: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{

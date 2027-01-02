@@ -203,6 +203,7 @@ func TestLoop_TurnRestore_OnToolPhaseError(t *testing.T) {
 			MaxLoopCycles:         10,
 			LoopDetectCount:       2,
 			LoopDetectWindow:      2,
+			ApprovalMode:          "allow",
 			TurnCheckpointer:      ckpt,
 			TurnCheckpointEnabled: true,
 		},
