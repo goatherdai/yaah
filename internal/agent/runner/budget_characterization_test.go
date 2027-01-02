@@ -290,7 +290,7 @@ func TestResolveSubAgentBudgets_ShippedRoles(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.role), func(t *testing.T) {
-			b := resolveBudget(0, 0, subagent.RoleProfileFor(tc.role), config.SubAgentConfig{}, tc.role)
+			b := resolveBudget(0, 0, testRoles().ProfileFor(tc.role), config.SubAgentConfig{}, tc.role)
 			if b.Iterations != tc.wantIter || b.Turns != tc.wantTurns {
 				t.Errorf("effective budget = %d iterations / %d turns, want %d / %d",
 					b.Iterations, b.Turns, tc.wantIter, tc.wantTurns)
@@ -300,7 +300,7 @@ func TestResolveSubAgentBudgets_ShippedRoles(t *testing.T) {
 
 	t.Run("FIXED (plan §2.2): reviewer floor beats the orchestrator's max_turns=1", func(t *testing.T) {
 		role := subagent.SubAgentRole("reviewer")
-		b := resolveBudget(0, 1, subagent.RoleProfileFor(role), config.SubAgentConfig{}, role)
+		b := resolveBudget(0, 1, testRoles().ProfileFor(role), config.SubAgentConfig{}, role)
 		if b.Turns != 8 || b.TurnsSource != budget.SourceFloor {
 			t.Errorf("per-call max_turns=1 must be floored to 8, got %d (%s)", b.Turns, b.TurnsSource)
 		}

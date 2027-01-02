@@ -16,17 +16,13 @@ import (
 	"github.com/goatherdai/yaah/internal/types"
 )
 
-// withRoleRegistry installs a registry loaded from the given role files
-// and restores the previous default on cleanup.
+// withRoleRegistry builds a local registry loaded from the given role files.
 func withRoleRegistry(t *testing.T, files map[string][]byte) *subagent.RoleRegistry {
 	t.Helper()
-	prev := subagent.DefaultRegistry()
 	reg := subagent.NewRoleRegistry()
 	if err := reg.LoadBytes(files); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
 	return reg
 }
 

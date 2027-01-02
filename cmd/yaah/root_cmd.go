@@ -99,7 +99,7 @@ func runOneShotWith(cmd *cobra.Command, prompt string, opts SessionOptions) erro
 
 	cmd.Printf("\n  %s %s/%s\n\n", Dim("provider:"), sess.ProviderName(), sess.ModelName())
 
-	tv := newTerminalView()
+	tv := newTerminalView(sess.RoleRegistry())
 	tv.start()
 	sess.SetView(tv)
 	// One-shot has no idle turn: a missed wake queues and is injected at the

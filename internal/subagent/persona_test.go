@@ -34,11 +34,9 @@ func TestPersonas(t *testing.T) {
 	if err := reg.LoadBytes(personaRegistryFixtures()); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
 	t.Run("built-ins first, then primary and all, sorted", func(t *testing.T) {
-		ps := Personas()
+		ps := reg.Personas()
 		names := make([]string, 0, len(ps))
 		for _, p := range ps {
 			names = append(names, p.Name)
@@ -52,7 +50,7 @@ func TestPersonas(t *testing.T) {
 	})
 
 	t.Run("delegate-only files excluded", func(t *testing.T) {
-		for _, p := range Personas() {
+		for _, p := range reg.Personas() {
 			switch p.Name {
 			case "work":
 				t.Errorf("delegate-only role %q leaked into Personas", p.Name)
@@ -61,7 +59,7 @@ func TestPersonas(t *testing.T) {
 	})
 
 	t.Run("registry persona carries file fields", func(t *testing.T) {
-		p, ok := ResolvePersona("boss")
+		p, ok := reg.ResolvePersona("boss")
 		if !ok {
 			t.Fatal("boss did not resolve as a persona")
 		}
@@ -73,7 +71,7 @@ func TestPersonas(t *testing.T) {
 
 	t.Run("built-in shadows file-defined build", func(t *testing.T) {
 		count := 0
-		for _, p := range Personas() {
+		for _, p := range reg.Personas() {
 			if p.Name != BuildPersonaName {
 				continue
 			}
@@ -89,10 +87,10 @@ func TestPersonas(t *testing.T) {
 }
 
 // TestPersonasWithoutRegistry pins that the synthetic built-ins do not
-// depend on a role registry being installed.
+// depend on a role registry being provided.
 func TestPersonasWithoutRegistry(t *testing.T) {
-	SetDefaultRoleRegistry(nil)
-	ps := Personas()
+	var nilReg *RoleRegistry
+	ps := nilReg.Personas()
 	if len(ps) != 2 {
 		t.Fatalf("Personas with no registry = %d entries, want the 2 built-ins", len(ps))
 	}
@@ -109,8 +107,6 @@ func TestResolvePersona(t *testing.T) {
 	if err := reg.LoadBytes(personaRegistryFixtures()); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
 	tests := []struct {
 		name     string
@@ -136,7 +132,7 @@ func TestResolvePersona(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, ok := ResolvePersona(tt.lookup)
+			p, ok := reg.ResolvePersona(tt.lookup)
 			if ok != tt.want {
 				t.Fatalf("ResolvePersona(%q) ok = %v, want %v", tt.lookup, ok, tt.want)
 			}
@@ -159,7 +155,7 @@ func TestResolvePersona(t *testing.T) {
 	}
 
 	t.Run("built-in wins over shadowing rolefile", func(t *testing.T) {
-		p, ok := ResolvePersona("build")
+		p, ok := reg.ResolvePersona("build")
 		if !ok || p.Body != "" || p.Description != builtinPersonas[BuildPersonaName].Description {
 			t.Errorf("ResolvePersona(build) = %+v, ok %v; want the built-in persona", p, ok)
 		}
@@ -179,8 +175,6 @@ func TestPersonaTools(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
 	tests := []struct {
 		name      string
@@ -195,7 +189,7 @@ func TestPersonaTools(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, ok := ResolvePersona(tt.lookup)
+			p, ok := reg.ResolvePersona(tt.lookup)
 			if !ok {
 				t.Fatalf("ResolvePersona(%q) did not resolve", tt.lookup)
 			}
@@ -213,7 +207,7 @@ func TestPersonaTools(t *testing.T) {
 
 	t.Run("rolefile cannot give the built-in build a tools list", func(t *testing.T) {
 		count := 0
-		for _, p := range Personas() {
+		for _, p := range reg.Personas() {
 			if p.Name != BuildPersonaName {
 				continue
 			}

@@ -22,7 +22,7 @@ var grepMatchRe = regexp.MustCompile(`^\d+:`)
 
 // Summary returns a one-line description of a tool's result for
 // collapsed display, following the hermes-agent pattern.
-func Summary(toolName, toolArgs, content string) string {
+func Summary(reg *subagent.RoleRegistry, toolName, toolArgs, content string) string {
 	switch toolName {
 	case "grep":
 		return GrepSummary(content)
@@ -63,7 +63,7 @@ func Summary(toolName, toolArgs, content string) string {
 	case "delegate":
 		role := MatchJSONField(toolArgs, "role")
 		desc := MatchJSONField(toolArgs, "description")
-		label := SubagentLabel(role, desc)
+		label := SubagentLabel(reg, role, desc)
 		if suffix := delegateStatusSuffix(content); suffix != "" {
 			label += " — " + suffix
 		}
@@ -318,17 +318,17 @@ func delegateStatusSuffix(res string) string {
 // (e.g. "Researcher — web"), without any "sub-agent" prefix. This is
 // the single source for the role label; previously copy-pasted in the
 // ACP view and the terminal view.
-func SubagentRoleLabel(role string) string {
-	displayName := subagent.RoleDisplayName(subagent.SubAgentRole(role))
-	specialty := subagent.RoleSpecialty(subagent.SubAgentRole(role))
+func SubagentRoleLabel(reg *subagent.RoleRegistry, role string) string {
+	displayName := reg.RoleDisplayName(subagent.SubAgentRole(role))
+	specialty := reg.RoleSpecialty(subagent.SubAgentRole(role))
 	if specialty != "" {
 		return displayName + " — " + specialty
 	}
 	return displayName
 }
 
-func SubagentLabel(role, desc string) string {
-	label := SubagentRoleLabel(role)
+func SubagentLabel(reg *subagent.RoleRegistry, role, desc string) string {
+	label := SubagentRoleLabel(reg, role)
 	switch {
 	case role != "" && desc != "":
 		return "sub-agent: " + label + " · " + desc

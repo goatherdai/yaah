@@ -82,16 +82,11 @@ func buildRoleRegistry(dirs []string) *subagent.RoleRegistry {
 	return reg
 }
 
-// installDefaultRoleRegistry installs a registry built for cwd's role search
-// path as the process-wide default. This is the CLI install point: the global
-// registry survives only for the view/format layers that still read it
-// (toolfmt, the TUI, ACP, desktop) and for persona resolution, which have not
-// been threaded a registry yet — a follow-up. Nothing on the dispatch path
-// reads it (yaah-1000).
-func installDefaultRoleRegistry(cwd string) *subagent.RoleRegistry {
-	reg := buildRoleRegistry(runner.RoleSearchPaths(cwd))
-	subagent.SetDefaultRoleRegistry(reg)
-	return reg
+// roleRegistryForCwd builds a role registry for cwd's role search path.
+// It returns the registry to its caller — the caller threads it explicitly
+// (doctor's per-role checks); nothing is installed process-wide (yaah-nkdc).
+func roleRegistryForCwd(cwd string) *subagent.RoleRegistry {
+	return buildRoleRegistry(runner.RoleSearchPaths(cwd))
 }
 
 // canonicalStoredCwd normalizes a session's working directory before it
@@ -214,7 +209,7 @@ func newAgentSessionWithOptions(opts SessionOptions, skipMCP, skipOtel bool) (*a
 	// persona drives the budget and belt seams. buildToolRegistry takes
 	// the same persona and narrows the session's tool belt to its
 	// tools (yaah-21uk.7).
-	lc.persona = engine.ResolveSessionPersonaFor(store, opts.ResumeSessionID, lc.cfg)
+	lc.persona = engine.ResolveSessionPersonaFor(store, opts.ResumeSessionID, lc.cfg, ws.roleRegistry)
 	// The mode axis default (decouple plan Phase 1): read from
 	// agents.default.mode, not the persona — read-only-ness is session
 	// state, not a persona property.

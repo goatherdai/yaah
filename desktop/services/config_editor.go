@@ -186,10 +186,10 @@ func LoadConfigEditor(path string) (ConfigEditorState, error) {
 }
 
 // editorPersonaNames returns the primary-capable persona names in
-// subagent.Personas() order: the built-ins (build, plan) first, then the
-// sorted primary-capable roles from the default registry.
+// subagent.Personas() order for a fresh registry — built-in roles only, since
+// the config editor has no session-scoped registry to discover user roles.
 func editorPersonaNames() []string {
-	personas := subagent.Personas()
+	personas := subagent.NewRoleRegistry().Personas()
 	names := make([]string, 0, len(personas))
 	for _, persona := range personas {
 		names = append(names, persona.Name)

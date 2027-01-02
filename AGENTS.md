@@ -195,8 +195,7 @@ trust trace data over model self-report. Full workflow:
 - **`internal/` for everything private.** `pkg/` is reserved for future
   exports.
 - **Avoid globals** except build-time vars, persistent-flag parse targets,
-  the embedded web FS, the atomic role registry, and OTel instruments
-  initialised once at startup.
+  the embedded web FS, and OTel instruments initialised once at startup.
 - **Errors are values, not panics.**
 - **No third-party HTTP client.** Use `net/http` from the stdlib.
 - **`gopkg.in/yaml.v3`** for config parsing.

@@ -10,10 +10,9 @@ import (
 	"github.com/goatherdai/yaah/internal/subagent"
 )
 
-// personaTestRegistry installs a registry with one primary-capable
-// persona ("planner", mode all) and one delegate-only role ("grunt"),
-// restoring the previous registry afterwards.
-func personaTestRegistry(t *testing.T) {
+// personaTestRegistry builds a registry with one primary-capable
+// persona ("planner", mode all) and one delegate-only role ("grunt").
+func personaTestRegistry(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
 	reg := subagent.NewRoleRegistry()
 	if err := reg.LoadBytes(map[string][]byte{
@@ -22,9 +21,7 @@ func personaTestRegistry(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
+	return reg
 }
 
 // TestRestoreTranscriptPersistsPersonaAtCreation pins the write half of
@@ -32,7 +29,7 @@ func personaTestRegistry(t *testing.T) {
 // carries the resolved persona's name, so a later resume can restore
 // budget and belt from the session's own selection.
 func TestRestoreTranscriptPersistsPersonaAtCreation(t *testing.T) {
-	personaTestRegistry(t)
+	reg := personaTestRegistry(t)
 
 	tests := []struct {
 		name        string
@@ -53,7 +50,7 @@ func TestRestoreTranscriptPersistsPersonaAtCreation(t *testing.T) {
 			cfg := &config.Config{Agent: config.AgentConfig{Default: config.Defaults{Agent: tt.configured}}}
 			lc := &sessionConfig{
 				modelName: "test-model",
-				persona:   engine.ResolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent),
+				persona:   engine.ResolveSessionPersona("agents.default.agent", cfg.Agent.Default.Agent, reg),
 			}
 			tr := &toolRegistryStage{db: db}
 			mcps := &mcpSkillsStage{systemPrompt: "ASSEMBLED PROMPT", identityEnd: 3}

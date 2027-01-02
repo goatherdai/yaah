@@ -8,6 +8,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent"
 	"github.com/goatherdai/yaah/internal/spinner"
+	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/toolfmt"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -18,10 +19,13 @@ type terminalView struct {
 	spin     *spinner.Spinner
 	stopOnce sync.Once
 	streamed bool
+	// reg is the session's role registry (yaah-nkdc): sub-agent labels
+	// resolve display names against it (nil = role identifier fallback).
+	reg *subagent.RoleRegistry
 }
 
-func newTerminalView() *terminalView {
-	return &terminalView{spin: spinner.New(nil, "Thinking...")}
+func newTerminalView(reg *subagent.RoleRegistry) *terminalView {
+	return &terminalView{spin: spinner.New(nil, "Thinking..."), reg: reg}
 }
 
 // Streamed reports whether any token delta streamed to the terminal.
@@ -83,14 +87,14 @@ func (v *terminalView) HandleEvent(evt agent.Event) {
 			fmt.Fprintf(os.Stderr, "  summary:\n%s\n", e.Summary)
 		}
 	case *agent.SubAgentStartEvent:
-		label := toolfmt.SubagentRoleLabel(e.Role)
+		label := toolfmt.SubagentRoleLabel(v.reg, e.Role)
 		world := worldSuffix(e.World, e.WorldDegraded, e.WorldReason)
 		fmt.Fprintf(os.Stderr, "\n╭─ sub-agent: %s · %s%s\n", BoldErr(label), e.Prompt, world)
 	case *agent.SubAgentModelEvent:
 		// Intentionally ignored: the REPL prints the resolved model on the
 		// end line; an in-progress late correction would duplicate it.
 	case *agent.SubAgentEndEvent:
-		label := toolfmt.SubagentRoleLabel(e.Role)
+		label := toolfmt.SubagentRoleLabel(v.reg, e.Role)
 		status := "completed"
 		if e.Error != "" {
 			status = replYellow(e.Error)

@@ -246,7 +246,7 @@ func TestListThemes(t *testing.T) {
 }
 
 func TestEditorPersonaNamesMatchSubagentPersonas(t *testing.T) {
-	personas := subagent.Personas()
+	personas := subagent.NewRoleRegistry().Personas()
 	want := make([]string, 0, len(personas))
 	for _, persona := range personas {
 		want = append(want, persona.Name)

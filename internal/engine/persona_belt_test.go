@@ -46,7 +46,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 	}
 
 	t.Run("golden: built-in build persona leaves the belt untouched", func(t *testing.T) {
-		buildPersona, ok := subagent.ResolvePersona(subagent.BuildPersonaName)
+		buildPersona, ok := subagent.NewRoleRegistry().ResolvePersona(subagent.BuildPersonaName)
 		if !ok {
 			t.Fatal("build persona did not resolve")
 		}
@@ -63,7 +63,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 	})
 
 	t.Run("golden: built-in plan persona does not narrow", func(t *testing.T) {
-		planPersona, ok := subagent.ResolvePersona(subagent.PlanPersonaName)
+		planPersona, ok := subagent.NewRoleRegistry().ResolvePersona(subagent.PlanPersonaName)
 		if !ok {
 			t.Fatal("plan persona did not resolve")
 		}
@@ -73,7 +73,7 @@ func TestEffectiveBeltNames(t *testing.T) {
 	})
 
 	t.Run("golden: default session keeps the full surface and a silent belt", func(t *testing.T) {
-		sp := ResolveSessionPersona("agents.default.agent", "")
+		sp := ResolveSessionPersona("agents.default.agent", "", nil)
 		if sp.Persona.Name != subagent.BuildPersonaName || len(sp.Persona.Tools) != 0 {
 			t.Fatalf("default session persona = %+v; want the tool-less build persona", sp.Persona)
 		}
@@ -141,7 +141,7 @@ func TestPersonaBeltAdmission(t *testing.T) {
 		// The registry a persona-carrying session builds is the same
 		// config-only surface: narrowing happens per run, not at
 		// registration. This is the pin that keeps a switch cheap.
-		sp := ResolveSessionPersona("agents.default.agent", "plan")
+		sp := ResolveSessionPersona("agents.default.agent", "plan", nil)
 		if len(sp.Persona.Tools) != 0 {
 			t.Fatalf("plan persona carries tools %v; it must narrow nothing", sp.Persona.Tools)
 		}
@@ -277,12 +277,8 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	saved := subagent.DefaultRegistry()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(saved) })
-
 	t.Run("registry persona allowing write tools: belt admits, per-run seam narrows", func(t *testing.T) {
-		sp := ResolveSessionPersona("agents.default.agent", "builder")
+		sp := ResolveSessionPersona("agents.default.agent", "builder", reg)
 		if sp.Persona.Name != "builder" || !slices.Equal(sp.Persona.Tools, []string{"read", "bash"}) {
 			t.Fatalf("session persona = %+v; want builder with tools [read bash]", sp.Persona)
 		}
@@ -310,7 +306,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	})
 
 	t.Run("switch re-narrows the advertised set without registry surgery", func(t *testing.T) {
-		buildPersona, ok := subagent.ResolvePersona(subagent.BuildPersonaName)
+		buildPersona, ok := reg.ResolvePersona(subagent.BuildPersonaName)
 		if !ok {
 			t.Fatal("build persona did not resolve")
 		}
@@ -319,7 +315,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 		if len(b.PersonaTools) != 0 {
 			t.Fatalf("build persona PersonaTools = %v; want no narrowing", b.PersonaTools)
 		}
-		builderPersona, ok := subagent.ResolvePersona("builder")
+		builderPersona, ok := reg.ResolvePersona("builder")
 		if !ok {
 			t.Fatal("builder persona did not resolve")
 		}
@@ -333,7 +329,7 @@ func TestPersonaNarrowing_PerRunLoopSeam(t *testing.T) {
 	})
 
 	t.Run("plan persona: belt untouched, read-only is the session's call", func(t *testing.T) {
-		sp := ResolveSessionPersona("agents.default.agent", "plan")
+		sp := ResolveSessionPersona("agents.default.agent", "plan", reg)
 		if got := EffectiveBeltNames(nil, sp.Persona.Tools); got != nil {
 			t.Fatalf("plan persona narrowed the belt to %q; it must narrow nothing", got)
 		}

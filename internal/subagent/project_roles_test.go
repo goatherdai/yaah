@@ -36,14 +36,7 @@ func TestProjectRoleLaneInvariants(t *testing.T) {
 		}
 	})
 
-	// Every report-shaped role resolves off the proposal lane. The
-	// registry is installed as the default so DispatchLaneFor sees the
-	// project definitions (the setLaneRegistry pattern); the previous
-	// value is restored on cleanup.
-	prev := DefaultRegistry()
-	SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { SetDefaultRoleRegistry(prev) })
-
+	// Every report-shaped role resolves off the proposal lane.
 	for _, role := range []SubAgentRole{
 		"counter",
 		"security-auditor",
@@ -59,7 +52,7 @@ func TestProjectRoleLaneInvariants(t *testing.T) {
 			if p.Output != "report" {
 				t.Errorf("role %q Output = %q, want \"report\"", role, p.Output)
 			}
-			if lane := DispatchLaneFor(role); lane == LaneRetainedProposal {
+			if lane := reg.DispatchLaneFor(role); lane == LaneRetainedProposal {
 				t.Errorf("DispatchLaneFor(%q) = %q; a report-shaped role must never seal a proposal", role, lane)
 			}
 		})

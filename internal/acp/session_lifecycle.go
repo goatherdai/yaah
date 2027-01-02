@@ -260,6 +260,7 @@ func (s *Server) installSessionSurfaces(st *sessionState, sendUpdate updateSende
 	caps := s.clientCaps
 	s.mu.Unlock()
 	view := NewViewWithWrite(sendUpdate, st.id)
+	view.SetRoleRegistry(st.sess.RoleRegistry())
 	view.EnableEscalations(func() string {
 		return "escalation-" + strconv.FormatInt(st.escalationSeq.Add(1), 10)
 	})
@@ -690,7 +691,7 @@ func (s *Server) loadConfigOptions(ctx context.Context, st *sessionState) []Sess
 // set: every axis value comes from the session's current state, so the
 // initial advertisement and every recomputed echo agree by construction.
 func sessionConfigOptions(catalog []ModelOption, sess Session) []SessionConfigOption {
-	return buildSessionConfigOptions(catalog, sess.ProviderName(), sess.ModelName(), sess.PersonaName(), sess.IsReadOnly(), sess.ApprovalMode(), sess.ReasoningEffort())
+	return buildSessionConfigOptions(catalog, sess.RoleRegistry().Personas(), sess.ProviderName(), sess.ModelName(), sess.PersonaName(), sess.IsReadOnly(), sess.ApprovalMode(), sess.ReasoningEffort())
 }
 
 // sessionMetaOf renders the `_meta` block for a session/new or

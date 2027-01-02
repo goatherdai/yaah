@@ -36,17 +36,11 @@ func testRoles() *subagent.RoleRegistry {
 	return reg
 }
 
-// initTestRoles keeps the original call shape for the tests that install the
-// registry and read role profiles off the process-wide default themselves. It
-// installs a built-in-only registry for the test's duration and restores the
-// previous global on cleanup, so the global is never leaked across tests.
+// initTestRoles returns a built-in-only registry for tests (still named for
+// its historical call sites; no process-wide state is touched).
 func initTestRoles(t *testing.T) *subagent.RoleRegistry {
 	t.Helper()
-	prev := subagent.DefaultRegistry()
-	reg := testRoles()
-	subagent.SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { subagent.SetDefaultRoleRegistry(prev) })
-	return reg
+	return testRoles()
 }
 
 func TestBuildSubAgentSysPrompt_InjectsRoleDirectivesAfterBase(t *testing.T) {
@@ -64,7 +58,7 @@ func TestBuildSubAgentSysPrompt_InjectsRoleDirectivesAfterBase(t *testing.T) {
 		},
 	}
 	role := subagent.SubAgentRole("analyst")
-	got := buildSubAgentSysPrompt(opts, role, subagent.RoleProfileFor(role), false, "", nil)
+	got := buildSubAgentSysPrompt(opts, role, testRoles().ProfileFor(role), false, "", nil)
 
 	idxEnv := strings.Index(got, "## Environment")
 	idxBase := strings.Index(got, "BASE_IDENTITY_MARKER")
@@ -94,7 +88,7 @@ func TestBuildSubAgentSysPrompt_InjectsRoleDirectivesAfterBase(t *testing.T) {
 // "commit the fix" burns turns on a write the kernel will always refuse.
 func TestBuildSubAgentSysPrompt_ConfinementGuidance(t *testing.T) {
 	opts := taskRunnerOpts{roles: testRoles()}
-	profile := subagent.RoleProfileFor("developer")
+	profile := testRoles().ProfileFor("developer")
 	const worktree = "/work/retained-wt"
 
 	plain := buildSubAgentSysPrompt(opts, "developer", profile, false, worktree, nil)
@@ -153,7 +147,7 @@ func TestBuildSubAgentSysPrompt_NoDirectivesNoBlock(t *testing.T) {
 		},
 	}
 	role := subagent.SubAgentRole("reviewer")
-	got := buildSubAgentSysPrompt(opts, role, subagent.RoleProfileFor(role), false, "", nil)
+	got := buildSubAgentSysPrompt(opts, role, testRoles().ProfileFor(role), false, "", nil)
 	if strings.Contains(got, "## Session directives") {
 		t.Errorf("reviewer must not receive a directives block:\n%s", got)
 	}
@@ -550,7 +544,7 @@ func TestRecordSubAgentUsage(t *testing.T) {
 func TestBuildSubAgentSysPrompt_StablePrefixAcrossSiblings(t *testing.T) {
 	initTestRoles(t)
 	opts := taskRunnerOpts{roles: testRoles(), systemPrompt: "BASE_IDENTITY_MARKER"}
-	profile := subagent.RoleProfileFor("developer")
+	profile := testRoles().ProfileFor("developer")
 
 	a := buildSubAgentSysPrompt(opts, "developer", profile, false, "/wt/sibling-a", nil)
 	b := buildSubAgentSysPrompt(opts, "developer", profile, false, "/wt/sibling-b", nil)

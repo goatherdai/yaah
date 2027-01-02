@@ -28,13 +28,11 @@ func TestDelegatableRoles(t *testing.T) {
 	if err := reg.LoadBytes(delegationRegistryFixtures()); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	defer SetDefaultRoleRegistry(nil)
 
 	all := []string{"boss", "work", "flex", "base"}
 
 	t.Run("primary excluded, subagent all and default kept", func(t *testing.T) {
-		got := DelegatableRoles(all)
+		got := reg.DelegatableRoles(all)
 		want := []string{"work", "flex", "base"}
 		if !slices.Equal(got, want) {
 			t.Errorf("DelegatableRoles(%v) = %v, want %v", all, got, want)
@@ -52,15 +50,15 @@ func TestDelegatableRoles(t *testing.T) {
 			{"base", true},  // no mode key — defaults to subagent
 			{"ghost", true}, // unknown: dispatch validation rejects it elsewhere
 		} {
-			if got := DelegatableRole(tt.role); got != tt.want {
+			if got := reg.DelegatableRole(tt.role); got != tt.want {
 				t.Errorf("DelegatableRole(%q) = %v, want %v", tt.role, got, tt.want)
 			}
 		}
 	})
 
 	t.Run("no registry keeps every name", func(t *testing.T) {
-		SetDefaultRoleRegistry(nil)
-		got := DelegatableRoles(all)
+		var nilReg *RoleRegistry
+		got := nilReg.DelegatableRoles(all)
 		if !slices.Equal(got, all) {
 			t.Errorf("nil registry: DelegatableRoles = %v, want %v unchanged", got, all)
 		}

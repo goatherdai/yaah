@@ -17,7 +17,6 @@ import (
 	"github.com/goatherdai/yaah/internal/agent/runner"
 	"github.com/goatherdai/yaah/internal/compactiontext"
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -242,7 +241,7 @@ func (s *AgentSession) ReloadRoles() {
 	msg(fmt.Sprintf("reloaded %d roles (%d built-in + %d search dirs)", len(roles), len(builtinFiles), len(searchDirs)))
 
 	personas := make([]string, 0, 8)
-	for _, p := range subagent.Personas() {
+	for _, p := range reg.Personas() {
 		personas = append(personas, p.Name)
 	}
 	msg(fmt.Sprintf("personas: %s — persona changes apply to new sessions; this session keeps its persona", strings.Join(personas, ", ")))

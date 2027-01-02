@@ -107,18 +107,6 @@ func (r *RoleRegistry) DispatchLaneFor(role SubAgentRole) DispatchLane {
 	}
 }
 
-// DispatchLaneFor reports how delegate should run the role as the
-// process-wide default registry resolves it. It exists for the view/CLI
-// layers that have no session behind them (doctor's per-role checks); a
-// session's dispatch path calls RoleRegistry.DispatchLaneFor on its own
-// registry.
-func DispatchLaneFor(role SubAgentRole) DispatchLane {
-	if reg := defaultRoleReg.Load(); reg != nil {
-		return reg.DispatchLaneFor(role)
-	}
-	return LaneRetainedProposal
-}
-
 // roleMutatesWorkspace reports whether the role's tool list can change
 // the workspace. An empty list mutates nothing; any tool outside the
 // read-only whitelist marks the role mutating.
@@ -142,16 +130,4 @@ func roleMutatesWorkspace(tools []string) bool {
 // profile, so the method is safe on a session with no registry.
 func (r *RoleRegistry) RoleMutatesWorkspace(role SubAgentRole) bool {
 	return roleMutatesWorkspace(r.ProfileFor(role).Tools)
-}
-
-// RoleMutatesWorkspace reports whether the role, as the process-wide
-// default registry resolves it, can change the workspace. Kept for the
-// view/CLI layers; a session's dispatch path calls
-// RoleRegistry.RoleMutatesWorkspace on its own registry (yaah-1000).
-func RoleMutatesWorkspace(role SubAgentRole) bool {
-	reg := defaultRoleReg.Load()
-	if reg == nil {
-		return false
-	}
-	return reg.RoleMutatesWorkspace(role)
 }

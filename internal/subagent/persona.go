@@ -157,8 +157,8 @@ func primaryCapableMode(mode string) bool {
 }
 
 // Personas enumerates the primary-capable personas available to a
-// session: every registered role whose mode is "primary" or "all",
-// plus the two shipped built-ins. The built-ins come first in a
+// session: every role in THIS registry whose mode is "primary" or
+// "all", plus the two shipped built-ins. The built-ins come first in a
 // fixed order (build, plan); registry personas follow sorted by name,
 // so the list is deterministic despite the registry's map-backed
 // storage.
@@ -167,20 +167,18 @@ func primaryCapableMode(mode string) bool {
 // built-in — built-in precedence, mirroring RoleRegistry.LoadDir's
 // rule that user files cannot displace registry built-ins.
 // Delegate-only roles (mode "subagent", explicit) are not personas and
-// never appear. The built-ins resolve
-// even with no registry installed.
-func Personas() []Persona {
+// never appear. The built-ins resolve even for a nil registry.
+func (r *RoleRegistry) Personas() []Persona {
 	out := make([]Persona, 0, len(builtinPersonas))
 	out = append(out, builtinPersonas[BuildPersonaName], builtinPersonas[PlanPersonaName])
 
-	reg := DefaultRegistry()
-	if reg == nil {
+	if r == nil {
 		return out
 	}
 
-	reg.mu.RLock()
-	names := make([]string, 0, len(reg.entries))
-	for roleName, def := range reg.entries {
+	r.mu.RLock()
+	names := make([]string, 0, len(r.entries))
+	for roleName, def := range r.entries {
 		if _, builtin := builtinPersonas[string(roleName)]; builtin {
 			continue // built-in has precedence
 		}
@@ -189,40 +187,39 @@ func Personas() []Persona {
 		}
 		names = append(names, string(roleName))
 	}
-	reg.mu.RUnlock()
+	r.mu.RUnlock()
 
 	slices.Sort(names)
 	for _, name := range names {
-		if p, ok := registryPersona(reg, SubAgentRole(name)); ok {
+		if p, ok := registryPersona(r, SubAgentRole(name)); ok {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// ResolvePersona resolves a persona by name across the shipped
-// built-ins and the default role registry, built-ins first. The bool
-// is false when the name is unknown or names a delegate-only role —
-// deciding what to do about a miss (warn and fall back, refuse) is
-// the caller's business.
-func ResolvePersona(name string) (Persona, bool) {
+// ResolvePersona resolves a persona by name across the shipped built-ins and
+// THIS registry, built-ins first. The bool is false when the name is unknown
+// or names a delegate-only role — deciding what to do about a miss (warn and
+// fall back, refuse) is the caller's business. A nil registry resolves only
+// the built-ins.
+func (r *RoleRegistry) ResolvePersona(name string) (Persona, bool) {
 	if p, ok := builtinPersonas[name]; ok {
 		return p, true
 	}
-	reg := DefaultRegistry()
-	if reg == nil {
+	if r == nil {
 		return Persona{}, false
 	}
-	return registryPersona(reg, SubAgentRole(name))
+	return registryPersona(r, SubAgentRole(name))
 }
 
 // PersonaMissReason names why a persona name did not resolve, so pick
 // surfaces can separate a typo from a delegate-only role in their error
 // wording. ResolvePersona collapses both into one miss: mode
 // "subagent" is a registered role the orchestrator cannot be; anything
-// else (unknown name, no registry) is missing.
-func PersonaMissReason(name string) string {
-	if RoleProfileFor(SubAgentRole(name)).Mode == "subagent" {
+// else (unknown name, or no such role in this registry) is missing.
+func (r *RoleRegistry) PersonaMissReason(name string) string {
+	if r.ProfileFor(SubAgentRole(name)).Mode == "subagent" {
 		return "delegate-only"
 	}
 	return "missing"

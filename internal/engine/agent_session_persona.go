@@ -23,6 +23,16 @@ func (s *AgentSession) PersonaName() string {
 	return s.persona.Name
 }
 
+// RoleRegistry returns this session's own role registry (yaah-1000). It may
+// be nil on hand-built test sessions, whose readers resolve the zero profile
+// / the built-in personas. The pointer is construction-frozen — a reload
+// rebuilds the registry IN PLACE — so returning it is race-free.
+func (s *AgentSession) RoleRegistry() *subagent.RoleRegistry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.roleRegistry
+}
+
 // announcePersona publishes the session-start persona notice when the
 // session runs as anything other than the built-in build default
 // (yaah-21uk.10): views show "session persona: plan" in-band instead of
@@ -60,10 +70,10 @@ func (s *AgentSession) announcePersona() {
 // switch TO build is announced: the event itself is the change.
 func (s *AgentSession) SetPersona(name string) error {
 	trimmed := strings.TrimSpace(name)
-	persona, ok := subagent.ResolvePersona(trimmed)
+	persona, ok := s.roleRegistry.ResolvePersona(trimmed)
 	if !ok {
 		return fmt.Errorf("%q is not a primary-capable persona (%s) — available: %s",
-			trimmed, subagent.PersonaMissReason(trimmed), strings.Join(PersonaNames(), ", "))
+			trimmed, s.roleRegistry.PersonaMissReason(trimmed), strings.Join(s.PersonaNames(), ", "))
 	}
 	s.mu.Lock()
 	// A switch to the persona the session already runs is not a switch:

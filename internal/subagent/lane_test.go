@@ -2,14 +2,13 @@ package subagent
 
 import "testing"
 
-func setLaneRegistry(t *testing.T, files map[string][]byte) {
+func setLaneRegistry(t *testing.T, files map[string][]byte) *RoleRegistry {
 	t.Helper()
 	reg := NewRoleRegistry()
 	if err := reg.LoadBytes(files); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	SetDefaultRoleRegistry(reg)
-	t.Cleanup(func() { SetDefaultRoleRegistry(nil) })
+	return reg
 }
 
 // TestDispatchLaneFor pins the yaah-7yf routing matrix: an explicit
@@ -18,7 +17,7 @@ func setLaneRegistry(t *testing.T, files map[string][]byte) {
 // non-mutating roles go shared — while unmarked and proposal roles keep
 // the historical retained-proposal behavior.
 func TestDispatchLaneFor(t *testing.T) {
-	setLaneRegistry(t, map[string][]byte{
+	reg := setLaneRegistry(t, map[string][]byte{
 		"report-mutating.md":     []byte("---\noutput: report\ntools: [read, bash]\n---\nbody"),
 		"report-readonly.md":     []byte("---\noutput: report\ntools: [read, grep, glob]\n---\nbody"),
 		"report-relay.md":        []byte("---\noutput: report\ntools: [read, relay, grep]\n---\nbody"),
@@ -53,7 +52,7 @@ func TestDispatchLaneFor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.role, func(t *testing.T) {
-			if got := DispatchLaneFor(SubAgentRole(tt.role)); got != tt.want {
+			if got := reg.DispatchLaneFor(SubAgentRole(tt.role)); got != tt.want {
 				t.Errorf("DispatchLaneFor(%q) = %q, want %q", tt.role, got, tt.want)
 			}
 		})
@@ -61,17 +60,17 @@ func TestDispatchLaneFor(t *testing.T) {
 
 	// An empty tool list mutates nothing: a report role with no tools is
 	// safe to share.
-	setLaneRegistry(t, map[string][]byte{
+	reg = setLaneRegistry(t, map[string][]byte{
 		"no-tools.md": []byte("---\noutput: report\n---\nbody"),
 	})
-	if got := DispatchLaneFor(SubAgentRole("no-tools")); got != LaneShared {
+	if got := reg.DispatchLaneFor(SubAgentRole("no-tools")); got != LaneShared {
 		t.Errorf("no-tools lane = %q, want shared", got)
 	}
 
 	// The normalizer warns and falls back, so the frontmatter survives
 	// round-trips with the garbage value intact (rolefile owns the file
 	// format; the lane layer only reads).
-	if p := RoleProfileFor(SubAgentRole("output-garbage")); p.Output != "" {
+	if p := reg.ProfileFor(SubAgentRole("output-garbage")); p.Output != "" {
 		t.Errorf("garbage output should normalize to empty, got %q", p.Output)
 	}
 }

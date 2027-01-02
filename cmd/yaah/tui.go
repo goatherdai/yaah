@@ -295,6 +295,7 @@ func runTUI(initialSpec string) error {
 	// the loop spills into — a different root here would refuse every read, and
 	// level 4 would silently paint the truncated bodies.
 	app.SetSpillRoot(engine.ToolSpillDir())
+	app.SetRoleRegistry(sess.RoleRegistry())
 
 	// A resumed session carries its transcript in the agent, not in the
 	// TUI's live event stream. Seed the conversation pane from
@@ -304,7 +305,7 @@ func runTUI(initialSpec string) error {
 	// History() stays the model's context (and ACP's replay), which is
 	// deliberately narrower: compaction evicted those messages from the
 	// prompt (yaah-mxly).
-	app.SetHistory(tuiHistoryFromMessages(sess.DisplayHistory()))
+	app.SetHistory(tuiHistoryFromMessagesWithRegistry(sess.DisplayHistory(), sess.RoleRegistry()))
 
 	app.SetProvider(sess.ProviderName())
 	app.SetModel(sess.ModelName())
@@ -374,7 +375,7 @@ func runTUI(initialSpec string) error {
 	// current session — the persona body, budget and tool gate land on
 	// the next run. The ephemeral line is the confirmation and the
 	// info-pane mode badge re-derives from the persona.
-	app.SetAgentPicker(engine.PersonaNames(), engine.PersonaDescriptions())
+	app.SetAgentPicker(sess.PersonaNames(), sess.PersonaDescriptions())
 	app.Hooks.OnAgentSelect = func(name string) {
 		reply, _ := sess.SwitchPersona(name)
 		app.SetMode(sess.Mode())

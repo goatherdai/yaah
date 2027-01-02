@@ -41,7 +41,7 @@ func TestTerminalView_CancelledCallIsNotAnError(t *testing.T) {
 		out <- string(b)
 	}()
 
-	v := newTerminalView()
+	v := newTerminalView(nil)
 	v.HandleEvent(&agent.ToolEndEvent{
 		Name:    "bash",
 		Args:    `{"command":"ls"}`,
@@ -81,7 +81,7 @@ func renderTerminalEvent(t *testing.T, evt agent.Event) string {
 		out <- string(b)
 	}()
 
-	newTerminalView().HandleEvent(evt)
+	newTerminalView(nil).HandleEvent(evt)
 
 	w.Close()
 	os.Stderr = old

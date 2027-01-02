@@ -112,7 +112,7 @@ func CheckSubAgents(cfg *config.Config, cfgErr error) Check {
 // which world a retained dispatch will get, and whether the configured world
 // is reachable here. A `container` request on a build without the lane is a
 // FAIL before the first dispatch, not a surprise mid-run.
-func CheckDispatchWorld(cfg *config.Config, cfgErr error) Check {
+func CheckDispatchWorld(cfg *config.Config, cfgErr error, roles *subagent.RoleRegistry) Check {
 	if cfgErr != nil {
 		return Check{Label: "Dispatch world", Status: "WARN", Detail: "config not loaded"}
 	}
@@ -196,7 +196,7 @@ func CheckDispatchWorld(cfg *config.Config, cfgErr error) Check {
 		if strings.TrimSpace(rc.World) == "" && len(rc.Grants) == 0 {
 			continue
 		}
-		lane := subagent.DispatchLaneFor(subagent.SubAgentRole(role))
+		lane := roles.DispatchLaneFor(subagent.SubAgentRole(role))
 		// A shared-lane role has no world at all; its world/grants override
 		// is inert in the runtime (delegate skips world resolution), so
 		// checking it here would produce a false failure.

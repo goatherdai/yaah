@@ -228,9 +228,12 @@ func (f *fakeSession) PersonaName() string {
 	return f.persona
 }
 
+func (f *fakeSession) RoleRegistry() *subagent.RoleRegistry { return nil }
+
 func (f *fakeSession) SetPersona(name string) error {
-	if _, ok := subagent.ResolvePersona(name); !ok {
-		return fmt.Errorf("%q is not a primary-capable persona (%s)", name, subagent.PersonaMissReason(name))
+	reg := f.RoleRegistry()
+	if _, ok := reg.ResolvePersona(name); !ok {
+		return fmt.Errorf("%q is not a primary-capable persona (%s)", name, reg.PersonaMissReason(name))
 	}
 	f.mu.Lock()
 	f.persona = name

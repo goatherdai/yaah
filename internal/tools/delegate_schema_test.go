@@ -83,15 +83,13 @@ func TestDelegateSchemaExcludesPrimaryOnlyRoles(t *testing.T) {
 	if err := reg.LoadBytes(delegationModeFixtures()); err != nil {
 		t.Fatalf("LoadBytes: %v", err)
 	}
-	subagent.SetDefaultRoleRegistry(reg)
-	defer subagent.SetDefaultRoleRegistry(nil)
 
 	names := []string{"boss", "work", "flex", "base"}
 	tool := &DelegateTool{
 		RoleNames:        names,
 		RoleResolver:     func() []string { return names },
 		RoleDescriptions: map[string]string{"boss": "runs the session", "work": "does work"},
-		Delegatable:      subagent.DelegatableRole,
+		Delegatable:      reg.DelegatableRole,
 	}
 
 	t.Run("enum drops primary keeps subagent all and default", func(t *testing.T) {

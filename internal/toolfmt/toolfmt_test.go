@@ -202,7 +202,7 @@ func TestSubagentLabel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := SubagentLabel(tt.role, tt.desc)
+			got := SubagentLabel(nil, tt.role, tt.desc)
 			if got != tt.want {
 				t.Errorf("SubagentLabel(%q, %q) = %q; want %q", tt.role, tt.desc, got, tt.want)
 			}
@@ -214,7 +214,7 @@ func TestSubagentLabel(t *testing.T) {
 
 func TestSummary(t *testing.T) {
 	t.Run("grep", func(t *testing.T) {
-		got := Summary("grep", `{"pattern":"foo"}`, "1: match line")
+		got := Summary(nil, "grep", `{"pattern":"foo"}`, "1: match line")
 		want := "1 matches in 1 files"
 		if got != want {
 			t.Errorf("Summary(grep) = %q; want %q", got, want)
@@ -222,7 +222,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("glob", func(t *testing.T) {
-		got := Summary("glob", `{"pattern":"*.go"}`, "a.go\nb.go")
+		got := Summary(nil, "glob", `{"pattern":"*.go"}`, "a.go\nb.go")
 		want := "2 files"
 		if got != want {
 			t.Errorf("Summary(glob) = %q; want %q", got, want)
@@ -230,7 +230,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("ls", func(t *testing.T) {
-		got := Summary("ls", `{"path":"."}`, "dir1\ndir2\nfile1")
+		got := Summary(nil, "ls", `{"path":"."}`, "dir1\ndir2\nfile1")
 		want := "3 entries"
 		if got != want {
 			t.Errorf("Summary(ls) = %q; want %q", got, want)
@@ -238,7 +238,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("bash", func(t *testing.T) {
-		got := Summary("bash", `{"command":"echo hi"}`, "hi")
+		got := Summary(nil, "bash", `{"command":"echo hi"}`, "hi")
 		want := "hi"
 		if got != want {
 			t.Errorf("Summary(bash) = %q; want %q", got, want)
@@ -246,7 +246,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("read", func(t *testing.T) {
-		got := Summary("read", `{"filePath":"/path/to/foo.go"}`, "package foo\n")
+		got := Summary(nil, "read", `{"filePath":"/path/to/foo.go"}`, "package foo\n")
 		want := "read foo.go (12 chars)"
 		if got != want {
 			t.Errorf("Summary(read) = %q; want %q", got, want)
@@ -254,7 +254,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("write", func(t *testing.T) {
-		got := Summary("write", `{"filePath":"/path/to/bar.go"}`, "package bar\n\nfunc main() {}")
+		got := Summary(nil, "write", `{"filePath":"/path/to/bar.go"}`, "package bar\n\nfunc main() {}")
 		want := "wrote bar.go (27 chars)"
 		if got != want {
 			t.Errorf("Summary(write) = %q; want %q", got, want)
@@ -262,7 +262,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("edit", func(t *testing.T) {
-		got := Summary("edit", `{"filePath":"/path/to/file.go"}`, "...")
+		got := Summary(nil, "edit", `{"filePath":"/path/to/file.go"}`, "...")
 		want := "edited file.go"
 		if got != want {
 			t.Errorf("Summary(edit) = %q; want %q", got, want)
@@ -270,7 +270,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("delete", func(t *testing.T) {
-		got := Summary("delete", `{"filePath":"/path/to/old.go"}`, "deleted")
+		got := Summary(nil, "delete", `{"filePath":"/path/to/old.go"}`, "deleted")
 		want := "deleted old.go"
 		if got != want {
 			t.Errorf("Summary(delete) = %q; want %q", got, want)
@@ -278,7 +278,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("http", func(t *testing.T) {
-		got := Summary("http", `{"url":"https://example.com/api"}`, "response body")
+		got := Summary(nil, "http", `{"url":"https://example.com/api"}`, "response body")
 		want := "https://example.com/api"
 		if got != want {
 			t.Errorf("Summary(http) = %q; want %q", got, want)
@@ -286,7 +286,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("webfetch", func(t *testing.T) {
-		got := Summary("webfetch", `{"url":"https://docs.example.com"}`, "markdown content")
+		got := Summary(nil, "webfetch", `{"url":"https://docs.example.com"}`, "markdown content")
 		want := "https://docs.example.com"
 		if got != want {
 			t.Errorf("Summary(webfetch) = %q; want %q", got, want)
@@ -294,7 +294,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("replace", func(t *testing.T) {
-		got := Summary("replace", `{"filePath":"/src/foo.go"}`, "done")
+		got := Summary(nil, "replace", `{"filePath":"/src/foo.go"}`, "done")
 		want := "replaced in foo.go"
 		if got != want {
 			t.Errorf("Summary(replace) = %q; want %q", got, want)
@@ -302,7 +302,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("delegate", func(t *testing.T) {
-		got := Summary("delegate", `{"role":"developer","description":"fix bug"}`, "")
+		got := Summary(nil, "delegate", `{"role":"developer","description":"fix bug"}`, "")
 		want := "sub-agent: developer \u00b7 fix bug"
 		if got != want {
 			t.Errorf("Summary(delegate) = %q; want %q", got, want)
@@ -310,7 +310,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("git", func(t *testing.T) {
-		got := Summary("git", `{"action":"commit"}`, "done")
+		got := Summary(nil, "git", `{"action":"commit"}`, "done")
 		want := "commit"
 		if got != want {
 			t.Errorf("Summary(git) = %q; want %q", got, want)
@@ -318,7 +318,7 @@ func TestSummary(t *testing.T) {
 	})
 
 	t.Run("unknown_tool_short", func(t *testing.T) {
-		got := Summary("mystery_tool", `{}`, "first line\nsecond line")
+		got := Summary(nil, "mystery_tool", `{}`, "first line\nsecond line")
 		want := "first line"
 		if got != want {
 			t.Errorf("Summary(unknown) = %q; want %q", got, want)
@@ -327,7 +327,7 @@ func TestSummary(t *testing.T) {
 
 	t.Run("unknown_tool_long_first_line", func(t *testing.T) {
 		long := "this first line is over eighty characters long and should be truncated properly by the code"
-		got := Summary("mystery", `{}`, long+"\nsecond")
+		got := Summary(nil, "mystery", `{}`, long+"\nsecond")
 		want := long[:77] + "..."
 		if got != want {
 			t.Errorf("Summary(unknown long) = %q; want %q", got, want)
@@ -338,7 +338,7 @@ func TestSummary(t *testing.T) {
 		// 100 two-byte runes: a byte-based cut at 77 would split a rune
 		// and emit invalid UTF-8 (Robin #659 r2).
 		long := strings.Repeat("é", 100)
-		got := Summary("mystery", `{}`, long)
+		got := Summary(nil, "mystery", `{}`, long)
 		want := strings.Repeat("é", 77) + "..."
 		if got != want {
 			t.Errorf("Summary(unknown multibyte) = %q; want %q", got, want)
@@ -382,7 +382,7 @@ func TestSubagentWorldLabel(t *testing.T) {
 // itself a JSON object renders as the one-line key · value display form, so
 // an unmatched tool's summary carries facts rather than braces.
 func TestSummaryJSONFallback(t *testing.T) {
-	got := Summary("mystery_tool", `{}`, `{"status":"ok","items":3}`)
+	got := Summary(nil, "mystery_tool", `{}`, `{"status":"ok","items":3}`)
 	want := "status: ok · items: 3"
 	if got != want {
 		t.Errorf("Summary(json fallback) = %q; want %q", got, want)
@@ -473,7 +473,7 @@ func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
 	args := `{"role":"reviewer","description":"audit"}`
 
 	t.Run("report with a supervision warning", func(t *testing.T) {
-		got := Summary("delegate", args, `{"status":"report","warnings":["supervisor steered the run: budget"]}`)
+		got := Summary(nil, "delegate", args, `{"status":"report","warnings":["supervisor steered the run: budget"]}`)
 		want := "sub-agent: reviewer · audit — report — ⚠ supervisor steered the run: budget"
 		if got != want {
 			t.Errorf("Summary(delegate report) = %q, want %q", got, want)
@@ -481,7 +481,7 @@ func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
 	})
 
 	t.Run("proposal names its id", func(t *testing.T) {
-		got := Summary("delegate", args, `{"status":"proposal","proposal_id":"p-7"}`)
+		got := Summary(nil, "delegate", args, `{"status":"proposal","proposal_id":"p-7"}`)
 		want := "sub-agent: reviewer · audit — proposal p-7"
 		if got != want {
 			t.Errorf("Summary(delegate proposal) = %q, want %q", got, want)
@@ -489,7 +489,7 @@ func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
 	})
 
 	t.Run("raw report text adds nothing", func(t *testing.T) {
-		got := Summary("delegate", args, "the report text")
+		got := Summary(nil, "delegate", args, "the report text")
 		want := "sub-agent: reviewer · audit"
 		if got != want {
 			t.Errorf("Summary(delegate raw) = %q, want %q", got, want)
@@ -497,7 +497,7 @@ func TestSummaryDelegateEnvelopeStatus(t *testing.T) {
 	})
 
 	t.Run("envelope error text flattens to one line", func(t *testing.T) {
-		got := Summary("delegate", args, `{"status":"error","error":"timed out\nwaiting"}`)
+		got := Summary(nil, "delegate", args, `{"status":"error","error":"timed out\nwaiting"}`)
 		want := "sub-agent: reviewer · audit — dispatch failed: timed out waiting"
 		if got != want {
 			t.Errorf("Summary(delegate error) = %q, want %q", got, want)

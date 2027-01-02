@@ -30,8 +30,8 @@ const (
 	Error
 )
 
-func New(id, role, task string) *Block {
-	name := subagent.RoleDisplayName(subagent.SubAgentRole(role))
+func New(reg *subagent.RoleRegistry, id, role, task string) *Block {
+	name := reg.RoleDisplayName(subagent.SubAgentRole(role))
 	label := name
 	if name != role {
 		label = fmt.Sprintf("%s (%s)", name, role)
