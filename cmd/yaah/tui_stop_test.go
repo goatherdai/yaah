@@ -165,6 +165,8 @@ func newWakeTurnSession(provider agent.Provider) *agentSession {
 	return engine.NewAgentSession(engine.Init{
 		Cfg:           &config.Config{},
 		Provider:      provider,
+		ProviderName:  "test",
+		ModelName:     "test-model",
 		SteerCh:       make(chan string, 8),
 		FollowupCh:    make(chan string, 8),
 		SteerQueue:    steerQueue,

@@ -43,7 +43,7 @@ func newCommandGateDispatchLoop(ws *commandGateDispatchWorkspace, mode string, s
 	// Production wraps shell tools for conflict recording; authorization must
 	// see through that wrapper to the same command assessment Execute enforces.
 	reg.Register(tools.NewRecordingTool(&tools.BashTool{WS: ws}, nil))
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		Registry: reg,
 		Config: LoopConfig{
 			ApprovalMode: mode,
@@ -51,8 +51,7 @@ func newCommandGateDispatchLoop(ws *commandGateDispatchWorkspace, mode string, s
 			IsSubAgent:   subagent,
 			SessionID:    "command-gate-dispatch-test",
 		},
-	}
-	l.applyDefaults()
+	})
 	return l
 }
 
@@ -182,8 +181,7 @@ func TestCommandGateRestartConsentIncludesStoredCommand(t *testing.T) {
 
 			reg := tools.NewEmptyRegistry()
 			reg.Register(tools.NewRecordingTool(&tools.BackgroundProcessTool{Manager: mgr}, nil))
-			l := &Loop{Registry: reg, Config: LoopConfig{ApprovalMode: tc.mode, ToolsLevel: FullTools}}
-			l.applyDefaults()
+			l := newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{ApprovalMode: tc.mode, ToolsLevel: FullTools}})
 			rawArgs := `{"action":"restart","id":` + strconv.Quote(info.ID) + `}`
 			var consent map[string]string
 			l.ApproveCallFn = func(ctx context.Context, callID, name, args string) bool {

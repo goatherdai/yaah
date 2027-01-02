@@ -5,7 +5,6 @@ import (
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
-	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/providerhealth"
 	"github.com/goatherdai/yaah/internal/supervision"
@@ -165,6 +164,10 @@ type SubAgentConfig struct {
 	// substrate, containment, and role tool belt. The runner builds it from
 	// the resolved world and registry; nil leaves the kernel default.
 	RetainedContext *kerneltrace.RetainedContext
+
+	// OnUsage, when non-nil, is installed as the loop's per-call usage
+	// observer at assembly (the runner's live sub-agent usage reporter).
+	OnUsage func(types.Usage)
 }
 
 // subAgentView is a sub-agent loop's view: NoopView's swallow-everything
@@ -190,39 +193,21 @@ func newSubAgentView(observer func(Event)) View {
 	return subAgentView{observer: observer}
 }
 
-// NewSubAgentLoop creates a Loop optimized for sub-agent execution.
-// Sub-agents are ephemeral workers with limited turn budgets — they
-// skip persistence, compaction, sub-agent spawning, quality gates,
-// approval dialogs, and hook emission.
-func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemPrompt string, cfg SubAgentConfig) *Loop {
-	if cfg.MaxLoopCycles <= 0 {
-		cfg.MaxLoopCycles = 50
-	}
-	if cfg.MaxToolTurns <= 0 {
-		cfg.MaxToolTurns = cfg.MaxLoopCycles
-	}
-	if cfg.RetryBackoffSecs <= 0 {
-		cfg.RetryBackoffSecs = 5
-	}
-	if cfg.MaxToolConcurrency <= 0 {
-		cfg.MaxToolConcurrency = 5
-	}
-	if cfg.WrapUpThreshold <= 0 {
-		cfg.WrapUpThreshold = 5
-	}
-
-	l := &Loop{
-		Provider: provider,
-		Breaker:  cfg.Breaker,
-		Registry: normalizeRegistry(registry),
+// withSubAgentAssembly applies the sub-agent loop's immutable assembly to a
+// Loop before the single constructor finalizes defaults. Extracted from the
+// former struct literal so NewSubAgentLoop goes through the same validating
+// constructor as every other construction path.
+func withSubAgentAssembly(model, systemPrompt string, cfg SubAgentConfig, view View) Option {
+	return func(l *Loop) {
+		l.Breaker = cfg.Breaker
 		// The loop's view: NoopView, unless the dispatch attached an event
 		// observer — then a forwarder that hands each event to the
 		// observer and otherwise swallows everything, exactly like
 		// NoopView. HandleEvent runs sequentially on the broker's
 		// forwarder goroutine (see View), so the observer cannot run
 		// concurrently with itself.
-		View: newSubAgentView(cfg.EventObserver),
-		Config: LoopConfig{
+		l.View = view
+		l.Config = LoopConfig{
 			Model:                  model,
 			Temperature:            cfg.Temperature,
 			TopP:                   cfg.TopP,
@@ -260,9 +245,51 @@ func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemProm
 			TurnCheckpointEnabled: cfg.TurnCheckpointEnabled,
 			TurnCheckpointMax:     cfg.TurnCheckpointMax,
 			MaxTurnRestores:       cfg.MaxTurnRestores,
-		},
+		}
+		// Context manager tuning is part of assembly (the former post-constructor
+		// block is folded into the option so the validated constructor returns a
+		// final Loop).
+		l.CtxMgr = NewContextManager(l.Provider, model)
+		l.CtxMgr.ToolResultMaxLines = cfg.ToolResultMaxLines
+		l.CtxMgr.ToolResultMaxBytes = cfg.ToolResultMaxBytes
+		l.CtxMgr.PruneProtectTokens = cfg.PruneProtectTokens
+		l.CtxMgr.PruneMinReclaim = cfg.PruneMinReclaim
+		l.CtxMgr.PruneMinTurns = cfg.PruneMinTurns
+		l.CtxMgr.PrunePressureFraction = cfg.PrunePressureFraction
+		// Supervision steering (adoption plan A2): the channel the
+		// supervisor injects into; the loop's steer middleware drains it.
+		l.Steer = cfg.SteerCh
+		if cfg.OnUsage != nil {
+			l.OnUsage = cfg.OnUsage
+		}
+	}
+}
+
+// NewSubAgentLoop creates a Loop optimized for sub-agent execution.
+// Sub-agents are ephemeral workers with limited turn budgets — they
+// skip persistence, compaction, sub-agent spawning, quality gates,
+// approval dialogs, and hook emission.
+func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemPrompt string, cfg SubAgentConfig) *Loop {
+	if cfg.MaxToolTurns <= 0 {
+		// The tool-turn cap follows the iteration budget; when the caller
+		// left that unset too, use the assembly default so the cap stays
+		// aligned with the defaulted MaxLoopCycles.
+		cfg.MaxToolTurns = cfg.MaxLoopCycles
+		if cfg.MaxToolTurns <= 0 {
+			cfg.MaxToolTurns = defaultMaxLoopCycles
+		}
+	}
+	if cfg.RetryBackoffSecs <= 0 {
+		cfg.RetryBackoffSecs = 5
+	}
+	if cfg.MaxToolConcurrency <= 0 {
+		cfg.MaxToolConcurrency = 5
+	}
+	if cfg.WrapUpThreshold <= 0 {
+		cfg.WrapUpThreshold = 5
 	}
 
+	opts := []Option{withSubAgentAssembly(model, systemPrompt, cfg, newSubAgentView(cfg.EventObserver))}
 	if len(cfg.SeedMessages) > 0 {
 		// Seed the continuation's conversation. Run appends its prompt to a
 		// non-nil State.Messages instead of building a fresh system+user pair,
@@ -290,28 +317,8 @@ func NewSubAgentLoop(provider Provider, registry ToolRegistry, model, systemProm
 			seeded = append(seeded, types.SystemMsg(systemPrompt))
 		}
 		seeded = append(seeded, seed...)
-		l.State.Messages = seeded
+		opts = append(opts, WithMessages(seeded))
 	}
 
-	l.CtxMgr = NewContextManager(provider, model)
-	l.CtxMgr.ToolResultMaxLines = cfg.ToolResultMaxLines
-	l.CtxMgr.ToolResultMaxBytes = cfg.ToolResultMaxBytes
-	l.CtxMgr.PruneProtectTokens = cfg.PruneProtectTokens
-	l.CtxMgr.PruneMinReclaim = cfg.PruneMinReclaim
-	l.CtxMgr.PruneMinTurns = cfg.PruneMinTurns
-	l.CtxMgr.PrunePressureFraction = cfg.PrunePressureFraction
-	l.CtxMgr.ContextWindow = cfg.ContextWindow
-	l.CtxMgr.OtelEnabled = cfg.OtelEnabled
-	l.CtxMgr.SpillDir = cfg.ToolSpillDir
-	l.CtxMgr.EnsurePruner()
-
-	// Supervision steering (adoption plan A2): the channel the
-	// supervisor injects into; the loop's steer middleware drains it.
-	l.Steer = cfg.SteerCh
-
-	if l.Config.MaxToolConcurrency > 0 {
-		l.toolConcurrency = pipeline.NewToolConcurrencyMiddleware(l.Config.MaxToolConcurrency)
-	}
-
-	return l
+	return NewLoop(provider, registry, opts...)
 }

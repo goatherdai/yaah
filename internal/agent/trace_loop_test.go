@@ -30,7 +30,7 @@ func TestLoopWritesReconstructableTranscript(t *testing.T) {
 		}},
 		Usage: types.Usage{PromptTokens: 10, CompletionTokens: 5},
 	}}}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SessionID:     "sess-transcript",
 			TraceStore:    store,
@@ -41,7 +41,7 @@ func TestLoopWritesReconstructableTranscript(t *testing.T) {
 		Provider:  fp,
 		Registry:  tools.NewRegistry(),
 		Persister: NewSessionPersister(nil, nil, "sess-transcript"),
-	}
+	})
 	if _, err := loop.Run(context.Background(), "what is the answer?"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

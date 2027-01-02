@@ -17,12 +17,13 @@ import (
 
 // subscribeIngestNotices gives a loop its own broker and a subscriber with room
 // for every event the test publishes, so PublishMustDeliver never waits.
-func subscribeIngestNotices(t *testing.T, loop *Loop) <-chan Event {
+func subscribeIngestNotices(t *testing.T, loop *Loop) (*runState, <-chan Event) {
 	t.Helper()
+	rs := loop.newRunState()
 	broker := pubsub.NewBroker[Event]()
-	loop.broker = broker
+	rs.broker = broker
 	t.Cleanup(broker.Close)
-	return broker.Subscribe("test", 8)
+	return rs, broker.Subscribe("test", 8)
 }
 
 // nextEvent reads one published event or fails the test.
@@ -40,10 +41,10 @@ func nextEvent(t *testing.T, sub <-chan Event) Event {
 // TestSteerIngestNoticesAreWired pins the composition seam: the notices are on
 // the loop's PipelineConfig and reach the broker as their own event types.
 func TestSteerIngestNoticesAreWired(t *testing.T) {
-	loop := &Loop{CtxMgr: &ContextManager{}}
-	sub := subscribeIngestNotices(t, loop)
+	loop := newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}})
+	rs, sub := subscribeIngestNotices(t, loop)
 
-	cfg := loop.toPipelineConfig()
+	cfg := rs.toPipelineConfig()
 	if cfg.SteerIngested == nil {
 		t.Fatal("SteerIngested is not wired into PipelineConfig")
 	}
@@ -70,14 +71,14 @@ func TestSteerIngestNoticesAreWired(t *testing.T) {
 // whole pipeline so the assertion is about this seam, not about every other
 // middleware's behaviour on a bare Step.
 func TestSteerIngestFlowsFromDrainToBroker(t *testing.T) {
-	loop := &Loop{CtxMgr: &ContextManager{}}
-	sub := subscribeIngestNotices(t, loop)
+	loop := newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}})
+	rs, sub := subscribeIngestNotices(t, loop)
 
 	ch := make(chan string, 2)
 	ch <- "keep it short"
 	loop.Steer = ch
 
-	cfg := loop.toPipelineConfig()
+	cfg := rs.toPipelineConfig()
 	cfg.FollowUps = nil
 	mw := pipeline.NewFromConfig(cfg).Find("steer")
 	if mw == nil {
@@ -97,14 +98,14 @@ func TestSteerIngestFlowsFromDrainToBroker(t *testing.T) {
 
 // TestFollowUpIngestFlowsFromDrainToBroker is the follow-up counterpart.
 func TestFollowUpIngestFlowsFromDrainToBroker(t *testing.T) {
-	loop := &Loop{CtxMgr: &ContextManager{}}
-	sub := subscribeIngestNotices(t, loop)
+	loop := newTestLoopFromSpec(loopSpec{CtxMgr: &ContextManager{}})
+	rs, sub := subscribeIngestNotices(t, loop)
 
 	ch := make(chan string, 2)
 	ch <- "and then check the logs"
 	loop.FollowUps = ch
 
-	cfg := loop.toPipelineConfig()
+	cfg := rs.toPipelineConfig()
 	cfg.Steer = nil
 	mw := pipeline.NewFromConfig(cfg).Find("followup")
 	if mw == nil {

@@ -90,6 +90,14 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 			}
 		}
 	}
+	// Report the child's usage to the parent live: the loop's OnUsage
+	// fires with its cumulative total after every model call, and the
+	// reporter turns those snapshots into additive deltas. The final
+	// flush covers any remainder the loop did not observe, so the parent
+	// total stays exact without reporting the full spend twice. The
+	// reporter is wired at assembly (SubAgentConfig.OnUsage) so the returned
+	// Loop is immutable after construction.
+	reporter := newSubAgentUsageReporter(ctx)
 	subLoop := agent.NewSubAgentLoop(d.route.provider, d.subReg, d.route.model, d.sysPrompt, agent.SubAgentConfig{
 		Permissions:            d.rolePermissions,
 		Breaker:                d.opts.breaker,
@@ -132,15 +140,8 @@ func (d *dispatchRun) runOnce(ctx context.Context, prompt string) (string, error
 		TurnCheckpointEnabled: d.turnCk != nil,
 		TurnCheckpointMax:     d.opts.defaults.TurnCheckpointMax,
 		MaxTurnRestores:       d.opts.defaults.MaxTurnRestores,
+		OnUsage:               reporter.observe,
 	})
-
-	// Report the child's usage to the parent live: the loop's OnUsage
-	// fires with its cumulative total after every model call, and the
-	// reporter turns those snapshots into additive deltas. The final
-	// flush covers any remainder the loop did not observe, so the parent
-	// total stays exact without reporting the full spend twice.
-	reporter := newSubAgentUsageReporter(ctx)
-	subLoop.OnUsage = reporter.observe
 
 	result, runErr := subLoop.Run(ctx, prompt)
 	reporter.flush(subLoop.RunningUsage())

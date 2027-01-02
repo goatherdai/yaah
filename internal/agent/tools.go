@@ -15,7 +15,7 @@ import (
 // second, and an empty persona list narrows nothing — today's surface
 // exactly. Narrowing lives here, at loop build, so a mid-session persona
 // switch re-narrows on the next run without registry surgery.
-func (l *Loop) buildToolsForLevel() []types.ToolDef {
+func (l *runState) buildToolsForLevel() []types.ToolDef {
 	var defs []types.ToolDef
 	switch l.Config.ToolsLevel {
 	case ReadOnlyTools:

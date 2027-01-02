@@ -21,7 +21,7 @@ func advertisedSchema(t Tool) json.RawMessage {
 // The result is cached and reused across loop iterations until the registry's
 // generation changes (i.e. a tool is registered), so the per-turn cost drops
 // from a full schema re-read and re-allocation to a single integer compare.
-func (l *Loop) buildToolDefs() []types.ToolDef {
+func (l *runState) buildToolDefs() []types.ToolDef {
 	if registryNil(l.Registry) {
 		return nil
 	}

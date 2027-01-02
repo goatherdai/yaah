@@ -157,10 +157,10 @@ func TestLoop_plainTextResponse(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "Hi")
 	if err != nil {
@@ -192,7 +192,7 @@ func TestLoop_followupChannelInjects(t *testing.T) {
 	followupCh <- "queued follow-up message"
 
 	reg := tools.NewRegistry()
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider:  fp,
 		Registry:  reg,
 		FollowUps: followupCh,
@@ -200,7 +200,7 @@ func TestLoop_followupChannelInjects(t *testing.T) {
 			SystemPrompt:  "You are helpful.",
 			MaxLoopCycles: 10,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "Hi")
 	if err != nil {
@@ -243,12 +243,12 @@ func TestLoop_steerChannelInjects(t *testing.T) {
 	steerCh <- "urgent new instruction"
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
 
 		Steer: steerCh,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "Hi")
 	if err != nil {
@@ -301,10 +301,10 @@ func TestLoop_toolCalling(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "Read /tmp/nonexistent")
 	if err != nil {
@@ -343,13 +343,13 @@ func TestLoop_hitsMaxLoopCycles(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Provider: fp,
+	loop := newTestLoopFromSpec(loopSpec{Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
 			SystemPrompt:  "You are helpful.",
 			MaxLoopCycles: 3,
 		},
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "loop forever")
 	if err == nil {
@@ -395,10 +395,10 @@ func TestLoop_toolResultTruncation(t *testing.T) {
 	reg := tools.NewRegistry()
 	// Add a tool that returns a long result
 	reg.Register(&fakeTool{name: "echo", result: longText})
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5, ToolSpillDir: t.TempDir()}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "test")
 	if err != nil {
@@ -459,10 +459,10 @@ func TestLoop_toolResultNotTruncatedWithinLimits(t *testing.T) {
 
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: shortText})
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "test")
 	if err != nil {
@@ -582,12 +582,12 @@ func TestLoop_loopDetection(t *testing.T) {
 
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: "same result"})
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:    10,
 		LoopDetectCount:  3,
 		LoopDetectWindow: 5}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "test")
 	if err == nil {
@@ -680,12 +680,12 @@ func TestLoop_noFalsePositiveOnDifferentArgs(t *testing.T) {
 	// All writes return the same success message — but with different args.
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "write", result: "File written successfully"})
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:    10,
 		LoopDetectCount:  3,
 		LoopDetectWindow: 5}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "write five files")
 	if err != nil {
@@ -732,10 +732,10 @@ func TestLoop_parallelToolExecution(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "slow1", result: "result1", delay: 100 * time.Millisecond, callCnt: &cnt, mu: &mu})
 	reg.Register(&fakeTool{name: "slow2", result: "result2", delay: 100 * time.Millisecond, callCnt: &cnt, mu: &mu})
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	start := time.Now()
 	_, err := loop.Run(context.Background(), "test")
@@ -807,11 +807,11 @@ func TestLoop_toolConcurrencyCapEnforced(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "slow", result: "ok", delay: toolDelay, concurrent: &concurrent, maxSeen: &maxSeen})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:      5,
 		MaxToolConcurrency: cap}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "fan out"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -840,11 +840,11 @@ func TestLoop_retryOnError(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5,
 		MaxRetries:    3}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "test")
 	if err != nil {
@@ -866,11 +866,11 @@ func TestLoop_retryExceedsMax(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5,
 		MaxRetries:    2}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "test")
 	if err == nil {
@@ -897,10 +897,10 @@ func TestLoop_tokenUsageTracking(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "test")
 	if err != nil {
@@ -921,7 +921,7 @@ func TestLoop_tokenUsageTracking(t *testing.T) {
 // Recovery usage counts toward totals without replacing the context
 // occupancy derived from the final attempt.
 func TestLoop_addRecoveryUsagePreservesContextOccupancy(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.State.LastPromptTokens = 500
 	loop.State.LastCachedPromptTokens = 100
 
@@ -957,7 +957,7 @@ func TestLoop_addRecoveryUsagePreservesContextOccupancy(t *testing.T) {
 // A failed call accounts for both the exhausted recovery attempt and the
 // final failing attempt, without replacing context occupancy.
 func TestLoop_foldFailedCallUsageCountsBothAttempts(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.State.LastPromptTokens = 500
 
 	loop.foldFailedCallUsage(llm.CallResult{
@@ -983,11 +983,11 @@ func TestLoop_foldFailedCallUsageCountsBothAttempts(t *testing.T) {
 
 func TestLoop_contextWindowTrimming(t *testing.T) {
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 1,
 		ContextWindow: 10000}, Provider: &fakeProvider{},
 		Registry: reg,
-	}
+	})
 
 	loop.State.Messages = []types.Message{
 		types.SystemMsg("test prompt that is fairly long and takes up some token space"),
@@ -1038,12 +1038,12 @@ func TestLoop_thinkingViaBroker(t *testing.T) {
 		}
 	}}
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 5}, Provider: bsp,
 		Registry: reg,
 
 		View: thinkingView,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "question")
 	if err != nil {
@@ -1073,7 +1073,7 @@ func strPtr(s string) *string { return &s }
 // --- Test: Session persistence ---
 
 func TestLoop_persistMessageNilDB(t *testing.T) {
-	loop := &Loop{Config: LoopConfig{SessionID: "test"}}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SessionID: "test"}})
 	loop.persistMessage(types.Message{Role: "user", Content: "hello"})
 	// Should not panic
 }
@@ -1090,7 +1090,7 @@ func TestLoop_persistMessageToDB(t *testing.T) {
 		ID: "sess-1", StartedAt: time.Now().Unix(), CWD: "/tmp", Model: "test",
 	})
 
-	loop := &Loop{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")})
 	loop.persistMessage(types.Message{Role: "system", Content: "you are a bot"})
 	loop.persistMessage(types.Message{Role: "user", Content: "hello"})
 
@@ -1127,7 +1127,7 @@ func TestLoop_persistMessageWithToolCall(t *testing.T) {
 		ID: "sess-1", StartedAt: time.Now().Unix(), CWD: "/tmp", Model: "test",
 	})
 
-	loop := &Loop{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")})
 	assistantMsg := types.Message{
 		Role: "assistant",
 		ToolCalls: []types.ToolCall{{
@@ -1201,14 +1201,14 @@ func TestLoop_sessionPersistenceAcrossRunCalls(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are a test bot.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are a test bot.",
 		SessionID: sessionID,
 
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
 
 		Persister: NewSessionPersister(db, nil, sessionID),
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "first message")
 	if err != nil {
@@ -1266,7 +1266,7 @@ func TestLoop_runStampsTraceIDOnPersistedMessages(t *testing.T) {
 		}},
 	}
 
-	loop := &Loop{Config: LoopConfig{
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{
 		SystemPrompt:  "You are a test bot.",
 		SessionID:     sessionID,
 		MaxLoopCycles: 5,
@@ -1274,7 +1274,7 @@ func TestLoop_runStampsTraceIDOnPersistedMessages(t *testing.T) {
 	}, Provider: fp,
 		Registry:  tools.NewRegistry(),
 		Persister: NewSessionPersister(db, nil, sessionID),
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "trace me"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -1339,14 +1339,14 @@ func TestLoop_sessionPersistenceWithToolCalls(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are a test bot.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are a test bot.",
 		SessionID: sessionID,
 
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
 
 		Persister: NewSessionPersister(db, nil, sessionID),
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "read /tmp/test.txt")
 	if err != nil {
@@ -1411,14 +1411,14 @@ func TestLoop_sessionPersistenceMultipleTurns(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are a test bot.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are a test bot.",
 		SessionID: sessionID,
 
 		MaxLoopCycles: 5}, Provider: fp,
 		Registry: reg,
 
 		Persister: NewSessionPersister(db, nil, sessionID),
-	}
+	})
 
 	// Run turn 1
 	resp1, err := loop.Run(context.Background(), "turn 1")
@@ -1458,7 +1458,7 @@ func TestLoop_sessionPersistenceMultipleTurns(t *testing.T) {
 }
 
 func TestLoop_persistMessageNoDB(t *testing.T) {
-	loop := &Loop{Config: LoopConfig{SessionID: "test"}}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SessionID: "test"}})
 	loop.persistMessage(types.Message{Role: "user", Content: "hello"})
 	// Should not panic with nil Persister
 }
@@ -1475,7 +1475,7 @@ func TestLoop_persistMessageEmptyContent(t *testing.T) {
 		ID: "sess-1", StartedAt: time.Now().Unix(), CWD: "/tmp", Model: "test",
 	})
 
-	loop := &Loop{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SessionID: "sess-1"}, Persister: NewSessionPersister(db, nil, "sess-1")})
 	assistantMsg := types.Message{
 		Role:    "assistant",
 		Content: "",
@@ -1561,7 +1561,7 @@ func TestLoop_autoCompactOnContextOverflow(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test prompt",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test prompt",
 		MaxLoopCycles: 3,
 		MaxRetries:    0, // No regular retries — auto-compact handles it
 		ContextWindow: 1000,
@@ -1570,7 +1570,7 @@ func TestLoop_autoCompactOnContextOverflow(t *testing.T) {
 		Registry: reg,
 
 		CompactProvider: fp,
-	}
+	})
 
 	// Pre-populate with enough messages to need compaction
 	loop.State.Messages = []types.Message{
@@ -1604,12 +1604,12 @@ func TestLoop_autoCompactDoesNotTriggerOnNonContextError(t *testing.T) {
 		failErr:  fmtErrorf("authentication failed"),
 	}
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 3,
 		MaxRetries:    2,
 		ContextWindow: 1000}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	// Pre-populate so we can check if compaction was called
 	loop.State.Messages = []types.Message{
@@ -1645,7 +1645,7 @@ func TestLoop_autoCompactCapped(t *testing.T) {
 	}
 
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 3,
 		MaxRetries:    2,
 		ContextWindow: 500,
@@ -1655,7 +1655,7 @@ func TestLoop_autoCompactCapped(t *testing.T) {
 		Registry: reg,
 
 		CompactProvider: fp,
-	}
+	})
 
 	// Enough messages for one compact to help
 	loop.State.Messages = []types.Message{
@@ -1712,12 +1712,12 @@ func TestConflictDetection_ReportsConflictInConversation(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&fakeTool{name: "read", result: "file contents"})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
 
 		ConflictTracker: tracker,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "check for conflicts")
 	if err != nil {
@@ -1780,12 +1780,12 @@ func TestConflictDetection_NoConflictWhenTrackerEmpty(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&fakeTool{name: "read", result: "file contents"})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
 
 		ConflictTracker: tracker,
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "no conflicts here")
 	if err != nil {
@@ -1861,12 +1861,12 @@ func TestConflictDetection_TrackerClearedAfterIteration(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&fakeTool{name: "read", result: "file contents"})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
 
 		ConflictTracker: tracker,
-	}
+	})
 
 	loop.Run(context.Background(), "first prompt")
 
@@ -1890,7 +1890,7 @@ func (e fmtErrorf) Error() string { return string(e) }
 // the same effective (uncached) count for both provider shapes.
 func TestLoop_lastPromptTokensCacheInclusive(t *testing.T) {
 	t.Run("anthropic shape", func(t *testing.T) {
-		loop := &Loop{}
+		loop := newTestLoopFromSpec(loopSpec{})
 		loop.addUsage(types.Usage{PromptTokens: 10, CachedPromptTokens: 90, TotalTokens: 100})
 		if loop.State.LastPromptTokens != 10 {
 			t.Errorf("LastPromptTokens = %d, want raw 10", loop.State.LastPromptTokens)
@@ -1907,7 +1907,7 @@ func TestLoop_lastPromptTokensCacheInclusive(t *testing.T) {
 	})
 
 	t.Run("openai shape", func(t *testing.T) {
-		loop := &Loop{}
+		loop := newTestLoopFromSpec(loopSpec{})
 		loop.addUsage(types.Usage{
 			PromptTokens:        100,
 			CachedPromptTokens:  90,
@@ -1940,13 +1940,12 @@ func TestApplyDefaultsWiresContextManagerDB(t *testing.T) {
 	}
 	defer db.Close()
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:    LoopConfig{SessionID: "sess-1"},
 		Persister: NewSessionPersister(db, nil, "sess-1"),
-	}
-	loop.applyDefaults()
+	})
 	if loop.CtxMgr == nil || loop.CtxMgr.DB == nil {
-		t.Fatal("applyDefaults did not attach the session DB to the context manager")
+		t.Fatal("constructor did not attach the session DB to the context manager")
 	}
 }
 
@@ -1964,7 +1963,7 @@ func TestLoop_FoldCompletionDetailsAcrossUsagePaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			l := &Loop{}
+			l := newTestLoopFromSpec(loopSpec{})
 			tt.call(l, types.Usage{
 				PromptTokens:     100,
 				CompletionTokens: 50,
@@ -1998,10 +1997,10 @@ func TestLoop_RunWithParts(t *testing.T) {
 		}},
 	}
 	reg := tools.NewRegistry()
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "You are helpful.",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "You are helpful.",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	parts := []types.ContentPart{
 		{Type: "text", Text: "describe this"},

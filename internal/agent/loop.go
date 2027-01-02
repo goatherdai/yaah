@@ -54,6 +54,27 @@ func (e MaxIterationsError) Is(target error) bool {
 	return ok
 }
 
+// ActiveModel returns the serving model for this loop, tracking a provider
+// fallback: the LLM client owns the live route (rotated on fallback) while the
+// assembled Loop.Config stays immutable. Before the first call the client's
+// model equals the configured one, so this matches the old post-call Config
+// sync without mutating the Loop.
+func (l *Loop) ActiveModel() string {
+	if l.LLM != nil && l.LLM.Model != "" {
+		return l.LLM.Model
+	}
+	return l.Config.Model
+}
+
+// activeProviderName is the serving provider label, tracking a fallback via the
+// LLM client's live route.
+func (l *Loop) activeProviderName() string {
+	if l.LLM != nil && l.LLM.ProviderName != "" {
+		return l.LLM.ProviderName
+	}
+	return l.Config.ProviderName
+}
+
 // providerError labels a provider failure with the serving provider and
 // model. An orchestrator can then attribute a sub-agent outage without
 // reading config or probing endpoints. The label degrades gracefully when
@@ -108,17 +129,17 @@ func (l *Loop) turnError(ctx context.Context, err error) error {
 // loops get the curated sub-agent pipeline; the orchestrator gets the
 // full default pipeline.
 //
-// It also hangs the pipeline's trace middleware on the loop, which is the one
-// capability dispatch needs outside the middleware hooks: a call's trace
+// It also hangs the pipeline's trace middleware on the run state, which is the
+// one capability dispatch needs outside the middleware hooks: a call's trace
 // declaration is written when the call starts, inside the dispatch, so that
 // fact must be reachable from there (yaah-4nsi). Nil when tracing is off.
-func (l *Loop) buildPipeline() *pipeline.Pipeline {
+func (l *runState) buildPipeline() *pipeline.Pipeline {
 	pipe := l.newPipeline()
 	l.traceMw = pipe.GoatherdTraceMiddleware()
 	return pipe
 }
 
-func (l *Loop) newPipeline() *pipeline.Pipeline {
+func (l *runState) newPipeline() *pipeline.Pipeline {
 	if l.pipelineOverride != nil {
 		return l.pipelineOverride
 	}
@@ -142,7 +163,7 @@ func (l *Loop) Compact(ctx context.Context, messages []types.Message, threshold 
 // published must-deliver: the drain is the only signal that the steer reached
 // the model, so a dropped notice leaves a row claiming the steer is still
 // queued after the model already read it, and nothing later repairs that.
-func (l *Loop) publishSteerIngested(entries []promptqueue.Entry) {
+func (l *runState) publishSteerIngested(entries []promptqueue.Entry) {
 	if l.broker == nil {
 		return
 	}
@@ -151,7 +172,7 @@ func (l *Loop) publishSteerIngested(entries []promptqueue.Entry) {
 
 // publishFollowUpIngested is the follow-up counterpart — must-deliver for the
 // same reason (yaah-1616.7).
-func (l *Loop) publishFollowUpIngested(entries []promptqueue.Entry) {
+func (l *runState) publishFollowUpIngested(entries []promptqueue.Entry) {
 	if l.broker == nil {
 		return
 	}
@@ -159,7 +180,7 @@ func (l *Loop) publishFollowUpIngested(entries []promptqueue.Entry) {
 }
 
 // toPipelineConfig builds a PipelineConfig from the Loop's current settings.
-func (l *Loop) toPipelineConfig() pipeline.PipelineConfig {
+func (l *runState) toPipelineConfig() pipeline.PipelineConfig {
 	// The approve callback is wired only when an approval surface exists
 	// (a call-aware bridge or a plain handler). With neither, the
 	// middleware's nil-approve branch denies asks as unavailable instead
@@ -277,9 +298,14 @@ func lastAssistantText(messages []types.Message) string {
 }
 
 // Run executes the full conversation loop for a single user message
-// using the middleware pipeline.
+// using the middleware pipeline. Each Run creates its own per-run state, so a
+// reused Loop never lazily repairs collaborators and gets a fresh event
+// generation (finding A4 / F2 / F9).
 func (l *Loop) Run(ctx context.Context, userInput string) (response string, runErr error) {
-	return l.runInput(ctx, userInput, nil)
+	if l.validationErr != nil {
+		return "", l.validationErr
+	}
+	return l.newRunState().runInput(ctx, userInput, nil)
 }
 
 // RunWithParts executes one turn whose user message carries multimodal
@@ -290,10 +316,19 @@ func (l *Loop) RunWithParts(ctx context.Context, userInput string, parts []types
 	if len(parts) == 0 {
 		return l.Run(ctx, userInput)
 	}
-	return l.runInput(ctx, userInput, parts)
+	if l.validationErr != nil {
+		return "", l.validationErr
+	}
+	return l.newRunState().runInput(ctx, userInput, parts)
 }
 
-func (l *Loop) runInput(ctx context.Context, userInput string, parts []types.ContentPart) (response string, runErr error) {
+func (l *runState) runInput(ctx context.Context, userInput string, parts []types.ContentPart) (response string, runErr error) {
+	// Refuse an invalid assembly rather than silently repairing it: a Loop
+	// built without a model surfaces the missing model here (the vendor
+	// default is gone).
+	if l.validationErr != nil {
+		return "", l.validationErr
+	}
 	// turnID is the stable per-interaction cross-link shared by the OTel
 	// spans, the persisted messages, and the Goatherd turn facts of this
 	// prompt-to-answer exchange.
@@ -323,18 +358,9 @@ func (l *Loop) runInput(ctx context.Context, userInput string, parts []types.Con
 }
 
 // runMiddleware executes the agent loop using the middleware pipeline.
-func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, parts []types.ContentPart) (response string, runErr error) {
+func (l *runState) runMiddleware(ctx context.Context, userInput, turnID string, parts []types.ContentPart) (response string, runErr error) {
 	defer l.publishDone(&response, &runErr)
 	defer l.teardown(&runErr)
-
-	// Register the loop's broker event hooks on the session-scoped
-	// background manager so background sub-agents emit live
-	// SubAgentStart/End events while this loop is active. Cleared on
-	// return so jobs that finish between Runs do not publish to a
-	// retired broker. Usage attribution lives on the manager (session
-	// scope) and is therefore never lost.
-	l.wireBackgroundHooks()
-	defer l.unwireBackgroundHooks()
 
 	// Release unused turn checkpoints when the Run ends, success or
 	// failure — restores consume their own checkpoints as they happen.
@@ -347,7 +373,17 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 		}()
 	}
 
-	l.applyDefaults()
+	// Register the loop's broker event hooks on the session-scoped
+	// background manager so background sub-agents emit live
+	// SubAgentStart/End events while this loop is active. Cleared on
+	// return so jobs that finish between Runs do not publish to a
+	// retired broker. Usage attribution lives on the manager (session
+	// scope) and is therefore never lost.
+	//
+	// Wired only after the per-run state has armed this Run's broker, so the
+	// hook closures observe the final run-scoped event generation (F9).
+	l.wireBackgroundHooks()
+	defer l.unwireBackgroundHooks()
 	// Per-Run signal: a previous Run's budget end must not color this one.
 	l.State.TurnBudgetExhausted = false
 	l.initMessages(userInput, parts)
@@ -390,7 +426,7 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 			turnStart := time.Now()
 			if traceMw != nil {
 				traceMw.SetTurnContext(turnID)
-				traceMw.StartTurn(ctx, iter, l.Config.Model, userInput)
+				traceMw.StartTurn(ctx, iter, l.ActiveModel(), userInput)
 			}
 
 			select {
@@ -420,7 +456,7 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 				Event:  events.TurnStart,
 				Prompt: userInput,
 				Turn:   iter,
-				Model:  l.Config.Model,
+				Model:  l.ActiveModel(),
 			})
 
 			var turnSpan trace.Span
@@ -498,12 +534,9 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 			observability.RecordTurnResponse(turnCtx, len(msg.Content), len(msg.ToolCalls),
 				toolCallNames(msg.ToolCalls), result.FinishReason)
 
-			l.Provider = l.LLM.Provider
-			l.Config.ProviderName = l.LLM.ProviderName
-			l.Config.FallbackProviderName = l.LLM.FallbackProviderName
-			l.Config.Model = l.LLM.Model
-			l.FallbackProvider = l.LLM.FallbackProvider
-			l.FallbackModel = l.LLM.FallbackModel
+			// The LLM client owns the live serving route (it rotates on a
+			// fallback); the assembled Loop is never mutated. Reads of the
+			// serving model/provider go through ActiveModel/activeProviderName.
 			l.addUsage(result.Usage)
 			l.addRecoveryUsage(result.RecoveryUsage)
 			l.State.LastFinishReason = result.FinishReason
@@ -521,8 +554,8 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 			msg, renamedIDs = dedupeToolCallIDs(messages, msg)
 			if len(renamedIDs) > 0 {
 				slog.Warn("provider emitted duplicate tool_use ids; renamed the collisions",
-					"provider", l.Config.ProviderName,
-					"model", l.Config.Model,
+					"provider", l.activeProviderName(),
+					"model", l.ActiveModel(),
 					"ids", strings.Join(renamedIDs, ","))
 			}
 
@@ -626,7 +659,7 @@ func (l *Loop) runMiddleware(ctx context.Context, userInput, turnID string, part
 // wireBackgroundHooks registers the loop's broker as the event sink for
 // background sub-agent start/end events while this loop is active. It is
 // a no-op when no background manager is attached or no broker exists.
-func (l *Loop) wireBackgroundHooks() {
+func (l *runState) wireBackgroundHooks() {
 	if l.BackgroundJobs == nil {
 		return
 	}
@@ -668,7 +701,7 @@ func toolCallNames(calls []types.ToolCall) []string {
 // jobs finishing between Runs do not publish to a retired broker. Usage
 // attribution (OnUsage) is session-scoped on the manager and is left
 // intact.
-func (l *Loop) unwireBackgroundHooks() {
+func (l *runState) unwireBackgroundHooks() {
 	if l.BackgroundJobs == nil {
 		return
 	}

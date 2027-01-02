@@ -102,11 +102,11 @@ func TestCompactContext_continuationGuard(t *testing.T) {
 			}},
 		}},
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  100,
 		EstimateFactor: 1.3}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	msgs := []types.Message{
 		types.SystemMsg("sys"),
@@ -164,11 +164,11 @@ func TestCompactContext_preflightEstimate(t *testing.T) {
 			}},
 		}},
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  10000,
 		EstimateFactor: 1.3}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	msgs := []types.Message{
 		types.SystemMsg("sys"),
@@ -200,11 +200,11 @@ func TestCompactContext_actualTokensPreferred(t *testing.T) {
 			}},
 		}},
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  100000,
 		EstimateFactor: 1.3}, State: LoopState{LastPromptTokens: 500}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	msgs := []types.Message{
 		types.SystemMsg("sys"),
@@ -241,16 +241,16 @@ func TestCompactContext_customEstimateFactor(t *testing.T) {
 	}
 	msgs = append(msgs, types.AssistantMsg("final", nil))
 
-	factor1x := &Loop{Config: LoopConfig{CompactModel: "test",
+	factor1x := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  500,
 		EstimateFactor: 1.0}, State: LoopState{Messages: append([]types.Message{}, msgs...)}, Provider: fp,
 		CompactProvider: fp,
-	}
-	factor2x := &Loop{Config: LoopConfig{CompactModel: "test",
+	})
+	factor2x := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  500,
 		EstimateFactor: 2.0}, State: LoopState{Messages: append([]types.Message{}, msgs...)}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	est1x := agentctx.PreflightTokens(factor1x.State.Messages, nil, factor1x.Config.EstimateFactor)
 	est2x := agentctx.PreflightTokens(factor2x.State.Messages, nil, factor2x.Config.EstimateFactor)
@@ -544,11 +544,11 @@ func TestCompactContext_structuredSummary(t *testing.T) {
 			}},
 		}},
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  10000,
 		EstimateFactor: 1.3}, State: LoopState{Messages: largeConversation(30)}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 	// Seed a stale note so the pass-start reset is pinned, not just the
 	// write paths (yaah-qar8): a new pass must clear what the last one
 	// recorded.
@@ -580,11 +580,11 @@ func TestCompactContext_budgetSplit(t *testing.T) {
 		}},
 	}
 	msgs := largeConversation(30)
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  10000,       // preserveBudget = 2500
 		EstimateFactor: 1.3}, State: LoopState{Messages: msgs}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -627,11 +627,11 @@ func TestCompactContext_toolLinkagePreserved(t *testing.T) {
 	}}))
 	msgs = append(msgs, types.Message{Role: "tool", ToolCallID: "t1", Name: "bash", Content: "all passed"})
 
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  10000,
 		EstimateFactor: 1.3}, State: LoopState{Messages: msgs}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	loop.compactContext(context.Background(), 0.25)
 
@@ -661,12 +661,12 @@ func TestCompactContext_recompaction(t *testing.T) {
 			}},
 		}},
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  10000,
 		EstimateFactor: 1.3}, State: LoopState{PreviousSummary: "## Goal\n- prior goal",
 		Messages: largeConversation(30)}, Provider: fp,
 		CompactProvider: fp,
-	}
+	})
 
 	loop.compactContext(context.Background(), 0.25)
 
@@ -693,17 +693,17 @@ func TestCompactContext_cacheSubtraction(t *testing.T) {
 	msgs := largeConversation(30)
 
 	// Loop WITHOUT cache: LastPromptTokens=3000 > target(2500) -> compacts.
-	noCache := &Loop{Config: LoopConfig{CompactModel: "test",
+	noCache := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 10000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens: 3000}, Provider: &fakeProvider{responses: []*types.ChatResponse{summary()}},
-	}
+	})
 	// Loop WITH cache: effective = 2000-1500 = 500 < target(2500), and raw
 	// = 2000 < target(2500) -> both triggers under threshold, skips.
-	withCache := &Loop{Config: LoopConfig{CompactModel: "test",
+	withCache := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 10000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:        2000,
 		LastPromptIncludesCache: true, LastCachedPromptTokens: 1500}, Provider: &fakeProvider{responses: []*types.ChatResponse{summary()}},
-	}
+	})
 
 	noCache.compactContext(context.Background(), 0.25)
 	withCache.compactContext(context.Background(), 0.25)
@@ -736,13 +736,13 @@ func TestCompactContext_rawTriggerFires(t *testing.T) {
 	// cost target (64k floor), but raw tokens (60k) exceed the raw latency
 	// target (50k = 0.5 * 100k). The raw trigger must fire compaction.
 	msgs := largeConversation(30)
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 100000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:        60000,
 		LastPromptIncludesCache: true, LastCachedPromptTokens: 50000}, Provider: summaryProvider(),
 
 	// effective = 10000 < 64000 target
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -756,13 +756,13 @@ func TestCompactContext_bothTriggersUnderThreshold(t *testing.T) {
 	// Both effective tokens (5k) and raw tokens (20k) are under their targets
 	// (64k cost floor, 25k raw = 0.25 * 100k). Compaction must be skipped.
 	msgs := largeConversation(30)
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 100000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:        20000,
 		LastPromptIncludesCache: true, LastCachedPromptTokens: 15000}, Provider: summaryProvider(),
 
 	// effective = 5000
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -776,13 +776,13 @@ func TestCompactContext_messageCountTrigger(t *testing.T) {
 	// Token thresholds are NOT met, but message count exceeds
 	// CompactMaxMessages. Compaction must fire via the message-count guard.
 	msgs := largeConversation(60)
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:      100000,
 		CompactMaxMessages: 50}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens: 10000}, Provider: summaryProvider(),
 
 	// well under target (25000)
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -796,11 +796,11 @@ func TestCompactContext_messageCountDisabled(t *testing.T) {
 	// CompactMaxMessages=0 disables the message-count guard. Even with many
 	// messages, compaction must not fire when token thresholds are under.
 	msgs := largeConversation(60)
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:      100000,
 		CompactMaxMessages: 0}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens: 10000}, Provider: summaryProvider(),
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -818,13 +818,13 @@ func TestCompactContext_latchSelfResetsOnGrowth(t *testing.T) {
 	// self-reset the guard returns early and compaction stays dead — the
 	// catch-22 seen in long sessions (0 compaction spans across 30 traces).
 	msgs := largeConversation(30) // ~3k estimated tokens
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 100000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:       70000,                                                               // effective/raw well above targets
 		LastCachedPromptTokens: 0, IneffectiveCompactions: 2, LastCompactionTokens: 1000}, Provider: summaryProvider(),
 
 	// grew from 1k -> ~3k (>= 1.5x) → self-reset
-	}
+	})
 
 	before := len(loop.State.Messages)
 	loop.compactContext(context.Background(), 0.25)
@@ -843,20 +843,20 @@ func TestCompactContext_rawThresholdConfigurable(t *testing.T) {
 	// target 90k) does not. This proves the field controls the raw trigger.
 	msgs := largeConversation(30)
 
-	defaultThreshold := &Loop{Config: LoopConfig{CompactModel: "test",
+	defaultThreshold := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 100000}, State: LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:        60000,
 		LastPromptIncludesCache: true, LastCachedPromptTokens: 55000}, Provider: summaryProvider(),
 
 	// effective = 5000 < 64000
-	}
-	highThreshold := &Loop{Config: LoopConfig{CompactModel: "test",
+	})
+	highThreshold := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:          100000,
 		RawCompactionThreshold: 0.9}, State: // rawTarget = 90000
 	LoopState{Messages: append([]types.Message{}, msgs...),
 		LastPromptTokens:        60000,
 		LastPromptIncludesCache: true, LastCachedPromptTokens: 55000}, Provider: summaryProvider(),
-	}
+	})
 
 	beforeDefault := len(defaultThreshold.State.Messages)
 	beforeHigh := len(highThreshold.State.Messages)
@@ -929,10 +929,10 @@ func TestPayloadGuard_oversizedPayloadCompacts(t *testing.T) {
 		t.Fatalf("test setup: payload %d should exceed agentctx.MaxPayloadBytes %d", before, agentctx.MaxPayloadBytes)
 	}
 
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow:  200000,
 		EstimateFactor: 1.3}, State: LoopState{Messages: msgs}, Provider: summaryProvider(),
-	}
+	})
 	loop.compactContext(context.Background(), 0.25)
 
 	after := agentctx.EstimatePayloadBytes(loop.State.Messages, nil)
@@ -951,7 +951,7 @@ func assistantWithReasoning(content, reasoning string) types.Message {
 }
 
 func TestPrepareRequestMessages_preservesReasoning(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.CtxMgr = &ContextManager{}
 	loop.CtxMgr.EnsurePruner()
 
@@ -989,7 +989,7 @@ func TestPrepareRequestMessages_preservesReasoning(t *testing.T) {
 }
 
 func TestPrepareRequestMessages_doesNotMutateInput(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.CtxMgr = &ContextManager{}
 	loop.CtxMgr.EnsurePruner()
 
@@ -1007,7 +1007,7 @@ func TestPrepareRequestMessages_doesNotMutateInput(t *testing.T) {
 }
 
 func TestPrepareRequestMessages_toolLinkageUntouched(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.CtxMgr = &ContextManager{}
 	loop.CtxMgr.EnsurePruner()
 
@@ -1249,7 +1249,7 @@ func TestProtectReasoningTurns(t *testing.T) {
 // (no summary at all) must be visible as such, never as a stale summary
 // from a previous pass.
 func TestForceCompact_ReportsSummaryAndMethod(t *testing.T) {
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "test prompt",
 			ContextWindow: 4000,
@@ -1258,7 +1258,7 @@ func TestForceCompact_ReportsSummaryAndMethod(t *testing.T) {
 		Provider:        &fakeProvider{},
 		Registry:        tools.NewRegistry(),
 		CompactProvider: summarizerFake(),
-	}
+	})
 	loop.State.Messages = []types.Message{types.SystemMsg("test prompt")}
 	for i := 0; i < 20; i++ {
 		loop.State.Messages = append(loop.State.Messages,
@@ -1287,7 +1287,7 @@ func TestForceCompact_ReportsSummaryAndMethod(t *testing.T) {
 // CompactionResult.IneffectiveNote — with an empty summary that note IS
 // the honest done-line the :compact command prints.
 func TestForceCompact_ReportsIneffectiveNote(t *testing.T) {
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "test prompt",
 			ContextWindow: 4000,
@@ -1296,7 +1296,7 @@ func TestForceCompact_ReportsIneffectiveNote(t *testing.T) {
 		Provider:        &fakeProvider{},
 		Registry:        tools.NewRegistry(),
 		CompactProvider: &fakeProvider{maxFails: 100, failErr: errors.New("summarizer down")},
-	}
+	})
 	loop.State.Messages = []types.Message{types.SystemMsg("test prompt")}
 	for i := 0; i < 20; i++ {
 		loop.State.Messages = append(loop.State.Messages,
@@ -1332,9 +1332,9 @@ func TestCompactContext_emptyOldFitsTail(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		msgs = append(msgs, types.UserMsg("msg "+strings.Repeat("x", 30)))
 	}
-	loop := &Loop{Config: LoopConfig{CompactModel: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{CompactModel: "test",
 		ContextWindow: 4000, CompactMaxMessages: 5},
-		State: LoopState{Messages: msgs}, Provider: p}
+		State: LoopState{Messages: msgs}, Provider: p})
 
 	before := len(loop.State.Messages)
 	beforeContent := make([]string, before)

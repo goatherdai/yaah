@@ -96,7 +96,7 @@ func TestGateVerdictFailed_HeuristicWithoutContract(t *testing.T) {
 // — this test pins that a non-spawn tool neither takes a slot nor is shaped like
 // a spawn.
 func TestNewDispatch_OnlySpawnSubAgentTakesASubAgentSlot(t *testing.T) {
-	l := &Loop{}
+	l := newTestLoopFromSpec(loopSpec{})
 	call := func(name string) types.ToolCall {
 		return types.ToolCall{ID: name, Type: "function", Function: types.ToolCallFn{Name: name, Arguments: "{}"}}
 	}
@@ -199,7 +199,7 @@ func (c *countingTool) Execute(context.Context, string) (string, error) { c.call
 // dispatch takes a slot and holds it until the dispatch ends, so N concurrent
 // calls cannot exceed the cap.
 func TestDispatch_SubAgentSemaphoreBoundsFanOut(t *testing.T) {
-	l := &Loop{subAgentSem: make(chan struct{}, 1)}
+	l := newTestLoopFromSpec(loopSpec{subAgentSem: make(chan struct{}, 1)})
 	spawn := func() types.ToolCall {
 		return types.ToolCall{Type: "function", Function: types.ToolCallFn{Name: "delegate"}}
 	}
@@ -240,7 +240,7 @@ func watchdogDelegateCall() types.ToolCall {
 // is still being created cannot heartbeat, so a slow world is not a stuck
 // child (yaah-95ri.2).
 func TestDispatch_WatchdogArmsAtWorldReadyNotAtSetup(t *testing.T) {
-	l := &Loop{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}}
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}})
 	d := l.newDispatch(0, watchdogDelegateCall())
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -274,7 +274,7 @@ func TestDispatch_WatchdogArmsAtWorldReadyNotAtSetup(t *testing.T) {
 // A child that never beats after its world is ready never started: the kill
 // must say so instead of claiming the child is stuck (yaah-95ri.3).
 func TestDispatch_ZeroHeartbeatKillIsDispatchStartup(t *testing.T) {
-	l := &Loop{Config: LoopConfig{StuckChildTimeout: 150 * time.Millisecond}}
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{StuckChildTimeout: 150 * time.Millisecond}})
 	d := l.newDispatch(0, watchdogDelegateCall())
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -303,7 +303,7 @@ func TestDispatch_ZeroHeartbeatKillIsDispatchStartup(t *testing.T) {
 
 // A child that beats and then goes silent mid-run is stuck (yaah-95ri.3).
 func TestDispatch_MidRunHeartbeatStopIsStuckChild(t *testing.T) {
-	l := &Loop{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}}
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}})
 	d := l.newDispatch(0, watchdogDelegateCall())
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -340,7 +340,7 @@ func TestDispatch_MidRunHeartbeatStopIsStuckChild(t *testing.T) {
 // beat, and the verdict has to count it (mid-run stall) rather than claim the
 // dispatch never started.
 func TestDispatch_BufferedHeartbeatAtDeadlineIsNotStartup(t *testing.T) {
-	l := &Loop{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}}
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{StuckChildTimeout: 250 * time.Millisecond}})
 	d := l.newDispatch(0, watchdogDelegateCall())
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -395,7 +395,6 @@ func gateLoop(t *testing.T) (*Loop, *gateDelegateStub) {
 	stub := &gateDelegateStub{}
 	reg.Register(stub)
 	l := NewLoop(nil, reg, WithSubAgentConcurrency(1, 0, nil))
-	l.subAgentSem = make(chan struct{}, 1)
 	return l, stub
 }
 
@@ -416,6 +415,7 @@ func captureSlogWarnings(t *testing.T) func() string {
 // counted rather than silently swallowed (yaah-eyh).
 func TestGateDispatch_SingleSlotDoesNotDeadlock(t *testing.T) {
 	l, stub := gateLoop(t)
+	rs := l.newRunState()
 	l.subAgentSem <- struct{}{} // the parent dispatch holds the only slot
 	defer func() { <-l.subAgentSem }()
 
@@ -423,7 +423,7 @@ func TestGateDispatch_SingleSlotDoesNotDeadlock(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := l.runGateDispatch(ctx, "validator", "validate this")
+		_, err := rs.runGateDispatch(ctx, "validator", "validate this")
 		done <- err
 	}()
 
@@ -438,7 +438,7 @@ func TestGateDispatch_SingleSlotDoesNotDeadlock(t *testing.T) {
 	if stub.calls != 1 {
 		t.Fatalf("validator dispatched %d time(s), want 1", stub.calls)
 	}
-	if got := l.UnslottedGateDispatches(); got != 1 {
+	if got := rs.UnslottedGateDispatches(); got != 1 {
 		t.Errorf("unslotted gate dispatches = %d, want 1", got)
 	}
 	// The parent's slot is untouched: the gate never took one.
@@ -454,15 +454,16 @@ func TestGateDispatch_UnslottedDispatchIsReported(t *testing.T) {
 	t.Run("unslotted dispatch warns and counts", func(t *testing.T) {
 		l, stub := gateLoop(t)
 		l.subAgentSem <- struct{}{} // full: the gate must go unslotted
+		rs := l.newRunState()
 		logs := captureSlogWarnings(t)
 
-		if _, err := l.runGateDispatch(context.Background(), "validator", "validate this"); err != nil {
+		if _, err := rs.runGateDispatch(context.Background(), "validator", "validate this"); err != nil {
 			t.Fatalf("gate dispatch: %v", err)
 		}
 		if stub.calls != 1 {
 			t.Fatalf("validator dispatched %d time(s), want 1", stub.calls)
 		}
-		if got := l.UnslottedGateDispatches(); got != 1 {
+		if got := rs.UnslottedGateDispatches(); got != 1 {
 			t.Fatalf("unslotted gate dispatches = %d, want 1", got)
 		}
 		out := logs()
@@ -480,15 +481,16 @@ func TestGateDispatch_UnslottedDispatchIsReported(t *testing.T) {
 
 	t.Run("slotted dispatch is silent and releases its slot", func(t *testing.T) {
 		l, stub := gateLoop(t) // a slot is free: the gate takes it
+		rs := l.newRunState()
 		logs := captureSlogWarnings(t)
 
-		if _, err := l.runGateDispatch(context.Background(), "validator", "validate this"); err != nil {
+		if _, err := rs.runGateDispatch(context.Background(), "validator", "validate this"); err != nil {
 			t.Fatalf("gate dispatch: %v", err)
 		}
 		if stub.calls != 1 {
 			t.Fatalf("validator dispatched %d time(s), want 1", stub.calls)
 		}
-		if got := l.UnslottedGateDispatches(); got != 0 {
+		if got := rs.UnslottedGateDispatches(); got != 0 {
 			t.Errorf("unslotted gate dispatches = %d, want 0 when a slot was free", got)
 		}
 		if out := logs(); strings.Contains(out, "without a sub-agent slot") {

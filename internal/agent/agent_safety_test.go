@@ -15,7 +15,7 @@ import (
 
 func TestApproveTool_UsesApproveFn(t *testing.T) {
 	called := false
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		ApproveFn: func(name, args string) bool {
 			called = true
 			if name != "bash" {
@@ -23,7 +23,7 @@ func TestApproveTool_UsesApproveFn(t *testing.T) {
 			}
 			return true
 		},
-	}
+	})
 
 	approved := l.approveTool("bash", `{"command": "git diff"}`)
 	if !approved {
@@ -35,11 +35,11 @@ func TestApproveTool_UsesApproveFn(t *testing.T) {
 }
 
 func TestApproveTool_UsesApproveFnDeny(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		ApproveFn: func(name, args string) bool {
 			return false
 		},
-	}
+	})
 
 	approved := l.approveTool("bash", `{"command": "rm -rf /"}`)
 	if approved {
@@ -48,14 +48,14 @@ func TestApproveTool_UsesApproveFnDeny(t *testing.T) {
 }
 
 func TestApproveTool_AbbreviatesArgs(t *testing.T) {
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		ApproveFn: func(name, args string) bool {
 			if len(args) > 120 {
 				t.Errorf("expected args to be abbreviated to <= 120 chars, got %d", len(args))
 			}
 			return true
 		},
-	}
+	})
 
 	longArgs := `{"command": "echo ` + string(make([]byte, 200)) + `"}`
 	l.approveTool("bash", longArgs)
@@ -89,7 +89,7 @@ func TestApproveTool_NilApproveFn_DeniesWithoutTerminal(t *testing.T) {
 		stderrR.Close()
 	})
 
-	l := &Loop{}
+	l := newTestLoopFromSpec(loopSpec{})
 	if l.approveTool("bash", `{"command":"rm -rf /"}`) {
 		t.Error("nil ApproveFn must deny")
 	}
@@ -117,7 +117,7 @@ func TestApproveTool_NilApproveFn_DeniesWithoutTerminal(t *testing.T) {
 // contain them (bash on Windows, powershell elsewhere) — the approval
 // gate must not depend on the OS the loop runs on (review finding B1).
 func TestClassifyDanger_ShellToolsPlatformIndependent(t *testing.T) {
-	l := &Loop{Registry: tools.NewEmptyRegistry()}
+	l := newTestLoopFromSpec(loopSpec{Registry: tools.NewEmptyRegistry()})
 	for _, name := range []string{"bash", "powershell"} {
 		// Unset ApprovalMode resolves to the posture floor, ask, so the call
 		// is gated by the prompt rather than silently passing.
@@ -143,13 +143,13 @@ func TestClassifyDanger_MCPToolsGatedByPolicy(t *testing.T) {
 		if registerFake {
 			reg.Register(&fakeRemoteTool{name: "github_create_issue"})
 		}
-		return &Loop{
+		return newTestLoopFromSpec(loopSpec{
 			Registry: reg,
 			Config: LoopConfig{
 				MCPApproval:  policy,
 				MCPToolNames: map[string]bool{"github_create_issue": true},
 			},
-		}
+		})
 	}
 
 	for _, registered := range []bool{false, true} {
@@ -171,21 +171,21 @@ func TestClassifyDanger_MCPToolsGatedByPolicy(t *testing.T) {
 	// allow rule cannot downgrade the default ask.
 	{
 		reg := tools.NewEmptyRegistry()
-		l := &Loop{Registry: reg, Config: LoopConfig{
+		l := newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{
 			MCPApproval:  "allow",
 			MCPToolNames: map[string]bool{"github_create_issue": true},
 			Permissions:  permissions.Rules{{Tool: "github_create_issue", Effect: permissions.Deny}},
-		}}
+		}})
 		if got := l.Authorize("github_create_issue", "{}").Gate; got != pipeline.GateDeny {
 			t.Errorf("ruleset deny on allow-policy MCP tool = %v, want GateDeny", got)
 		}
 	}
 	{
 		reg := tools.NewEmptyRegistry()
-		l := &Loop{Registry: reg, Config: LoopConfig{
+		l := newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{
 			MCPToolNames: map[string]bool{"github_create_issue": true},
 			Permissions:  permissions.Rules{{Tool: "github_create_issue", Effect: permissions.Allow}},
-		}}
+		}})
 		if got := l.Authorize("github_create_issue", "{}").Gate; got != pipeline.GateAsk {
 			t.Errorf("ruleset allow must not downgrade MCP ask = %v, want GateAsk", got)
 		}
@@ -208,7 +208,7 @@ func TestClassifyDanger_PlanModeDeniesDangerousCalls(t *testing.T) {
 	newGitLoop := func(level ToolsLevel) *Loop {
 		reg := tools.NewEmptyRegistry()
 		reg.Register(&tools.GitTool{})
-		return &Loop{Registry: reg, Config: LoopConfig{ToolsLevel: level}}
+		return newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{ToolsLevel: level}})
 	}
 
 	plan := newGitLoop(ReadOnlyTools)
@@ -273,7 +273,7 @@ func TestClassifyGate_PermissionRuleset(t *testing.T) {
 	newLoop := func(level ToolsLevel, rules permissions.Rules) *Loop {
 		reg := tools.NewEmptyRegistry()
 		reg.Register(&tools.GitTool{})
-		return &Loop{Registry: reg, Config: LoopConfig{ToolsLevel: level, Permissions: rules}}
+		return newTestLoopFromSpec(loopSpec{Registry: reg, Config: LoopConfig{ToolsLevel: level, Permissions: rules}})
 	}
 	rules := permissions.Rules{
 		{Tool: "bash", Resource: "git push*", Effect: permissions.Ask},
@@ -324,10 +324,10 @@ func TestClassifyGate_PermissionRuleset(t *testing.T) {
 // ask path) is optional and may be disabled. Ask is deliberately not
 // enforced here — dispatch cannot prompt.
 func TestAdmitTool_PermissionDeny(t *testing.T) {
-	l := &Loop{Config: LoopConfig{Permissions: permissions.Rules{
+	l := newTestLoopFromSpec(loopSpec{Config: LoopConfig{Permissions: permissions.Rules{
 		{Tool: "bash", Resource: "rm -rf*", Effect: permissions.Deny},
 		{Tool: "bash", Resource: "git push*", Effect: permissions.Ask},
-	}}}
+	}}})
 	if ok, err := l.admitTool("bash", `{"command":"rm -rf /"}`); ok || err == nil {
 		t.Errorf("ruleset deny must refuse at dispatch, got (%v, %v)", ok, err)
 	}
@@ -353,7 +353,7 @@ func TestAdmitTool_SubAgentAskRefused(t *testing.T) {
 		{Tool: "bash", Resource: "rm -rf*", Effect: permissions.Deny},
 		{Tool: "git", Effect: permissions.Ask},
 	}
-	sub := &Loop{Config: LoopConfig{IsSubAgent: true, Permissions: rules}}
+	sub := newTestLoopFromSpec(loopSpec{Config: LoopConfig{IsSubAgent: true, Permissions: rules}})
 
 	t.Run("ask is refused, naming the rule and the missing prompt", func(t *testing.T) {
 		ok, err := sub.admitTool("bash", `{"command":"git push origin main"}`)
@@ -398,7 +398,7 @@ func TestAdmitTool_SubAgentAskRefused(t *testing.T) {
 	})
 
 	t.Run("the orchestrator keeps ask for its approval pipeline", func(t *testing.T) {
-		parent := &Loop{Config: LoopConfig{Permissions: rules}}
+		parent := newTestLoopFromSpec(loopSpec{Config: LoopConfig{Permissions: rules}})
 		if ok, err := parent.admitTool("bash", `{"command":"git push origin main"}`); !ok || err != nil {
 			t.Errorf("parent ask belongs to the approval pipeline, not dispatch: got (%v, %v)", ok, err)
 		}

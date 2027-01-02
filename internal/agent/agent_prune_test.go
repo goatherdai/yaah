@@ -23,7 +23,7 @@ func prunableLoop(t *testing.T, fp *fakeProvider) *Loop {
 	big := strings.Repeat("payload-", pruneBig/8)
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: big})
-	return &Loop{Config: LoopConfig{SystemPrompt: "test",
+	return newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles: 10}, Provider: fp,
 		Registry: reg,
 
@@ -34,7 +34,7 @@ func prunableLoop(t *testing.T, fp *fakeProvider) *Loop {
 				MinTurns:      1,
 			}),
 		},
-	}
+	})
 }
 
 // oldTurn pre-populates an earlier turn whose tool result becomes eligible
@@ -193,7 +193,7 @@ func TestLoop_Pruner_ResetOnCompaction(t *testing.T) {
 			}}},
 		},
 	}
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		Model:         "test",
 		ContextWindow: 500}, Provider: compactFP,
 
@@ -201,7 +201,7 @@ func TestLoop_Pruner_ResetOnCompaction(t *testing.T) {
 		CtxMgr: &ContextManager{
 			Pruner: pipeline.NewPruner(pipeline.PruneConfig{ProtectTokens: 1, MinReclaim: 1, MinTurns: 1}),
 		},
-	}
+	})
 
 	// Pre-mark an ID so we can observe the reset.
 	markMsgs := []types.Message{

@@ -105,9 +105,7 @@ func TestPublishDoneReportsDrops(t *testing.T) {
 		broker.Publish(&TokenDeltaEvent{Text: "x"})
 	}
 
-	l := &Loop{}
-	l.broker = broker
-	l.brokerView = NewBrokerView(broker, NoopView{})
+	l := &runState{Loop: newTestLoopFromSpec(loopSpec{}), broker: broker, brokerView: NewBrokerView(broker, NoopView{})}
 	t.Cleanup(func() {
 		if !l.brokerClosed {
 			l.brokerView.Close()
@@ -151,9 +149,7 @@ func TestPublishDoneMergesCompletionDetails(t *testing.T) {
 	t.Cleanup(broker.Close)
 	sub := broker.Subscribe("done-probe", 1)
 
-	l := &Loop{}
-	l.broker = broker
-	l.brokerView = NewBrokerView(broker, NoopView{})
+	l := &runState{Loop: newTestLoopFromSpec(loopSpec{}), broker: broker, brokerView: NewBrokerView(broker, NoopView{})}
 	t.Cleanup(func() {
 		if !l.brokerClosed {
 			l.brokerView.Close()
@@ -207,9 +203,7 @@ func TestPublishDoneClonesDetailsWithoutReasoning(t *testing.T) {
 	t.Cleanup(broker.Close)
 	sub := broker.Subscribe("done-probe", 1)
 
-	l := &Loop{}
-	l.broker = broker
-	l.brokerView = NewBrokerView(broker, NoopView{})
+	l := &runState{Loop: newTestLoopFromSpec(loopSpec{}), broker: broker, brokerView: NewBrokerView(broker, NoopView{})}
 	t.Cleanup(func() {
 		if !l.brokerClosed {
 			l.brokerView.Close()

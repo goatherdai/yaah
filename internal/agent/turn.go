@@ -18,14 +18,14 @@ import (
 
 // buildTurnRequest runs PrepareStep middleware, builds the ChatRequest
 // with MaxTurns/WrapUp logic and JSONMode, and records verbosely if asked.
-func (l *Loop) buildTurnRequest(ctx context.Context, iter int, messages []types.Message, pipe *pipeline.Pipeline, turnSpan trace.Span) (*pipeline.Step, types.ChatRequest, error) {
+func (l *runState) buildTurnRequest(ctx context.Context, iter int, messages []types.Message, pipe *pipeline.Pipeline, turnSpan trace.Span) (*pipeline.Step, types.ChatRequest, error) {
 	step := &pipeline.Step{
 		Messages:      messages,
 		Tools:         l.buildToolDefs(),
 		Iteration:     iter,
 		MaxToolTurns:  l.Config.MaxToolTurns,
 		MaxLoopCycles: l.Config.MaxLoopCycles,
-		Model:         l.Config.Model,
+		Model:         l.ActiveModel(),
 		SystemPrompt:  l.Config.SystemPrompt,
 	}
 
@@ -37,7 +37,7 @@ func (l *Loop) buildTurnRequest(ctx context.Context, iter int, messages []types.
 	messages = step.Messages
 
 	req := types.ChatRequest{
-		Model:    l.Config.Model,
+		Model:    l.ActiveModel(),
 		Messages: l.prepareRequestMessages(messages),
 		Tools:    l.buildToolsForLevel(),
 
@@ -133,7 +133,7 @@ func (l *Loop) recordTurnSpanAttrs(turnSpan trace.Span, messages []types.Message
 		attribute.Int("turn.tool_calls", len(msg.ToolCalls)),
 		attribute.String("turn.tool_call_names", strings.Join(toolNames, ",")),
 		attribute.Int("turn.messages", len(messages)),
-		attribute.String("llm.model", l.Config.Model),
+		attribute.String("llm.model", l.ActiveModel()),
 		attribute.Int("context.window", l.Config.ContextWindow),
 		attribute.Int("llm.total_prompt_tokens", l.State.TotalTokens.PromptTokens),
 		attribute.Int("llm.total_completion_tokens", l.State.TotalTokens.CompletionTokens),
@@ -153,7 +153,7 @@ func (l *Loop) recordTurnSpanAttrs(turnSpan trace.Span, messages []types.Message
 // denials, inline-limit drops), executes the remaining calls via
 // executeAndCollect, and invokes the PostTool middleware step.
 // Call filtering itself lives in the pipeline (approval / inline_limit).
-func (l *Loop) executeToolPhase(turnCtx context.Context, iter int, msg types.Message, messages *[]types.Message, step **pipeline.Step, pipe *pipeline.Pipeline, turnSpan trace.Span) error {
+func (l *runState) executeToolPhase(turnCtx context.Context, iter int, msg types.Message, messages *[]types.Message, step **pipeline.Step, pipe *pipeline.Pipeline, turnSpan trace.Span) error {
 	// MaxInlineToolsPerTurn truncation and approval denials are applied
 	// by the pipeline's PostModel middleware (inline_limit / approval),
 	// which synthesizes results for stripped calls on step.SynthesizedResults.
@@ -251,7 +251,7 @@ func (l *Loop) injectWrapUpNotice(req *types.ChatRequest, turnSpan trace.Span, r
 // of this turn — so a stripped call's key cannot collide with an executed
 // call's. A delegate's pair is published too: the views already route delegate
 // events to the sub-agent pane and draw no tool block for them.
-func (l *Loop) publishStrippedCall(ctx context.Context, sc pipeline.StrippedCall) {
+func (l *runState) publishStrippedCall(ctx context.Context, sc pipeline.StrippedCall) {
 	if l.broker == nil {
 		return
 	}

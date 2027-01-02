@@ -855,17 +855,16 @@ func TestCompactContextReasoningHeadTrimPreservesLinkageAndTask(t *testing.T) {
 	}
 }
 
-func TestApplyDefaultsPropagatesSystemPromptToContextManager(t *testing.T) {
-	loop := &Loop{
+func TestConstructorPropagatesSystemPromptToContextManager(t *testing.T) {
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "identity prompt",
 			ContextWindow: 6000,
 			MaxLoopCycles: 2,
 		},
-	}
-	loop.applyDefaults()
+	})
 	if loop.CtxMgr == nil {
-		t.Fatal("applyDefaults did not create CtxMgr")
+		t.Fatal("constructor did not create CtxMgr")
 	}
 	if loop.CtxMgr.SystemPrompt != "identity prompt" {
 		t.Errorf("CtxMgr.SystemPrompt = %q, want %q", loop.CtxMgr.SystemPrompt, "identity prompt")

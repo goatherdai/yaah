@@ -16,7 +16,7 @@ import (
 // for middleware inspection. Each call's lifecycle is owned by a
 // toolDispatch (agent_dispatch.go); this function only orchestrates the
 // fan-out, result ordering, and conversation append.
-func (l *Loop) executeAndCollect(ctx context.Context, calls []types.ToolCall, messages *[]types.Message) []pipeline.ToolResult {
+func (l *runState) executeAndCollect(ctx context.Context, calls []types.ToolCall, messages *[]types.Message) []pipeline.ToolResult {
 	results := make([]pipeline.ToolResult, len(calls))
 	ordered := make([]toolExecResult, len(calls))
 	execResults := make(chan toolExecResult, len(calls))

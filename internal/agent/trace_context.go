@@ -31,7 +31,7 @@ func (l *Loop) traceSessionContext(step *pipeline.Step, pipe *pipeline.Pipeline)
 		SystemPrompt:  step.SystemPrompt,
 		CWD:           cwd,
 		Model:         step.Model,
-		Provider:      l.Config.ProviderName,
+		Provider:      l.activeProviderName(),
 		ToolNames:     names,
 		PipelineNames: pipelineNames,
 	}

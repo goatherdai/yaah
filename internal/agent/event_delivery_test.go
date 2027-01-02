@@ -56,7 +56,7 @@ func drainSlowSubscriber(t *testing.T, sub <-chan Event) Event {
 // that session nothing for the whole run.
 func TestPublishTitleMustDeliver(t *testing.T) {
 	broker, sub := slowSubscriber(t)
-	l := &Loop{broker: broker}
+	l := &runState{Loop: newTestLoopFromSpec(loopSpec{}), broker: broker}
 
 	go l.publishTitle("fix the flaky test", 1700000000)
 	// Give the publish time to reach the fan-out while the slot is still

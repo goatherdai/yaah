@@ -90,20 +90,20 @@ func (bv *BrokerView) forward(target View) {
 // subscription is the intended contract, not an oversight left behind by the
 // days when the view subscribed under a shared id. Three things rest on it:
 //
-//   - One broker per Run. applyDefaults re-arms a fresh broker whenever a Run
-//     starts with no broker or with l.brokerClosed set, so each Run gets its
-//     own event generation. That is what stops one Run's events, or a whole
-//     buffered backlog, from surfacing in the next.
-//   - The re-arm gate is built on these semantics. At the end of every Run,
-//     publishDone delivers the DoneEvent with PublishMustDeliver, calls this
-//     Close, and marks l.brokerClosed. The broker's own closed flag is then
+//   - One broker per Run. newRunState creates a fresh broker for every Run (and
+//     a reused Loop therefore always starts on a new event generation). That is
+//     what stops one Run's events, or a whole buffered backlog, from surfacing
+//     in the next.
+//   - The generation boundary is built on these semantics. At the end of every
+//     Run, publishDone delivers the DoneEvent with PublishMustDeliver, calls
+//     this Close, and marks runState.brokerClosed. The broker's own closed flag is then
 //     what makes every later Publish/PublishMustDeliver on that generation a
 //     no-op, what makes TryPublishMustDeliver report false so callers fall
 //     back to another path, and what makes a late Subscribe hand back an
 //     already-closed channel instead of registering a consumer nothing will
 //     ever drain.
-//   - Production has exactly one view per broker — the loop's brokerView, made
-//     with it in applyDefaults — so detaching the view and retiring the
+//   - Production has exactly one view per broker — the run's brokerView, made
+//     with it in newRunState — so detaching the view and retiring the
 //     generation are the same event today. There is no second subscriber a
 //     broker-wide close could disturb.
 //
@@ -115,7 +115,7 @@ func (bv *BrokerView) forward(target View) {
 // open with no consumers: events published into it would be silently
 // dropped rather than refused, a later Subscribe could register a fresh
 // consumer that stale publishers then feed with a retired Run's events,
-// and applyDefaults would need a different signal to re-arm. Revisit if
+// and a future re-arm scheme would need a different signal to re-arm. Revisit if
 // several concurrent views on one broker ever become real.
 func (bv *BrokerView) Close() {
 	if bv.unsub != nil {

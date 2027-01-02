@@ -11,7 +11,7 @@ import (
 )
 
 // publishDone publishes the final DoneEvent to the broker view.
-func (l *Loop) publishDone(response *string, runErr *error) {
+func (l *runState) publishDone(response *string, runErr *error) {
 	if l.brokerView == nil {
 		return
 	}
@@ -84,8 +84,8 @@ func (l *Loop) publishDone(response *string, runErr *error) {
 	// Broker tests.
 	logBrokerDrops(l.broker.Stats())
 	l.brokerView.Close()
-	// Mark eventing as retired: applyDefaults re-arms the broker on the
-	// next Run so a reused Loop keeps delivering events (finding A4).
+	// Mark eventing as retired: each Run owns a fresh runState and broker, so a
+	// reused Loop keeps delivering events on the next Run (finding A4).
 	l.brokerClosed = true
 }
 
@@ -142,7 +142,7 @@ func (l *Loop) teardown(runErr *error) {
 	l.Hooks.Emit(HookEvent{
 		Event:      events.SessionEnd,
 		ExitReason: reason,
-		Model:      l.Config.Model,
+		Model:      l.ActiveModel(),
 	})
 	l.Hooks.Close()
 }

@@ -19,7 +19,6 @@ func TestBuildTurnRequestOpenTodoNotice(t *testing.T) {
 	messages := []types.Message{types.UserMsg("hello")}
 
 	l := NewLoop(nil, personaSeamRegistry(t), WithMessages(messages))
-	l.CtxMgr = &ContextManager{}
 	l.Config.OpenTodos = func() int { return 2 }
 
 	ctx := context.Background()
@@ -65,7 +64,6 @@ func TestBuildTurnRequestNoOpenTodosNoNotice(t *testing.T) {
 	for name, open := range map[string]int{"all terminal": 0} {
 		t.Run(name, func(t *testing.T) {
 			l := NewLoop(nil, personaSeamRegistry(t), WithMessages(messages))
-			l.CtxMgr = &ContextManager{}
 			l.Config.OpenTodos = func() int { return open }
 			_, req, err := l.buildTurnRequest(context.Background(), 0, messages, pipeline.NewPipeline(), nil)
 			if err != nil {
@@ -81,7 +79,6 @@ func TestBuildTurnRequestNoOpenTodosNoNotice(t *testing.T) {
 
 	t.Run("no hook", func(t *testing.T) {
 		l := NewLoop(nil, personaSeamRegistry(t), WithMessages(messages))
-		l.CtxMgr = &ContextManager{}
 		_, req, err := l.buildTurnRequest(context.Background(), 0, messages, pipeline.NewPipeline(), nil)
 		if err != nil {
 			t.Fatalf("buildTurnRequest() error: %v", err)
@@ -101,14 +98,13 @@ func TestBuildTurnRequestNoOpenTodosNoNotice(t *testing.T) {
 // races the final Todos update across the two queues. No hook, no count.
 func TestPublishDoneCarriesOpenTodos(t *testing.T) {
 	capture := func(hook func() int) *DoneEvent {
+		loop := newTestLoopFromSpec(loopSpec{})
+		loop.Config.OpenTodos = hook
 		broker := pubsub.NewBroker[Event]()
 		t.Cleanup(broker.Close)
 		ch := broker.Subscribe("test", 4)
-		l := &Loop{}
-		l.broker = broker
-		l.brokerView = NewBrokerView(broker, NoopView{})
+		l := &runState{Loop: loop, broker: broker, brokerView: NewBrokerView(broker, NoopView{})}
 		t.Cleanup(l.brokerView.Close)
-		l.Config.OpenTodos = hook
 		response := "done"
 		var runErr error
 		l.publishDone(&response, &runErr)

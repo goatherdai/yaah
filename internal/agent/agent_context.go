@@ -95,25 +95,24 @@ type CompactionResult struct {
 
 // ForceCompact runs a single compaction pass on the loop's current messages,
 // bypassing cooldowns and threshold guards so the user's explicit :compact
-// command always runs. It applies defaults first (without creating a broker
-// or forwarder goroutine) and flushes the persister on completion.
+// command always runs. It binds a view-less per-run state first (without
+// creating a broker or forwarder goroutine) and flushes the persister on
+// completion.
 //
 // ForceCompact must NOT be called concurrently with Run on the same Loop.
-// It temporarily sets l.View to nil so applyDefaults does not create a
-// broker/forwarder goroutine; callers must use a loop that is not running.
+// It binds a view-less run state so no broker/forwarder goroutine is created —
+// callers must use a loop that is not running.
 //
 // The threshold parameter is forwarded to compactContext; pass 0 for the
 // default 25% threshold. Cooldowns and ineffective-compaction counters are
 // cleared before compaction so the guard at the top of compactContext does
 // not skip the pass.
 func (l *Loop) ForceCompact(ctx context.Context, threshold float64) CompactionResult {
-	// Temporarily nil out View so applyDefaults does not create a broker
-	// and forwarder goroutine — we never call Run(), so teardown would
-	// never close them, causing a goroutine leak.
-	savedView := l.View
-	l.View = nil
-	l.applyDefaults()
-	l.View = savedView
+	// Bind a view-less per-run state: we never call Run(), so no broker or
+	// forwarder goroutine is created (teardown would never close them and that
+	// would leak). The collaborators were eagerly assembled by the constructor,
+	// so nothing is repaired here.
+	_ = l.newRunStateWithView(nil)
 
 	// Clear cooldown and ineffective-compaction state so the explicit
 	// user request is not skipped by guards designed for automatic

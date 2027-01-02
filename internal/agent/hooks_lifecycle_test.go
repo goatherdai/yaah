@@ -19,11 +19,11 @@ import (
 // open.
 func TestTeardown_emitsSessionEnd(t *testing.T) {
 	dir := t.TempDir()
-	l := &Loop{
+	l := newTestLoopFromSpec(loopSpec{
 		Persister: NewSessionPersister(nil, nil, "sess"),
 		Hooks:     events.NewHookEmitter(dir, "sess"),
 		Config:    LoopConfig{Model: "test-model"},
-	}
+	})
 	// Emit first so the hook file is open when teardown runs — the case
 	// where the old Close-before-Emit ordering lost the event.
 	l.Hooks.Emit(HookEvent{Event: events.SessionStart})
@@ -59,7 +59,7 @@ func TestLoop_secondRunKeepsEmittingHooks(t *testing.T) {
 		}}},
 	}}
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "You are a test bot.",
 			MaxLoopCycles: 5,
@@ -68,7 +68,7 @@ func TestLoop_secondRunKeepsEmittingHooks(t *testing.T) {
 		Provider: fp,
 		Registry: tools.NewRegistry(),
 		Hooks:    events.NewHookEmitter(dir, "hook-sess"),
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "one"); err != nil {
 		t.Fatalf("first Run() error: %v", err)

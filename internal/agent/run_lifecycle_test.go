@@ -27,7 +27,7 @@ func TestLoop_secondRunDeliversEvents(t *testing.T) {
 	}}
 
 	view := &recordingView{}
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:  "You are a test bot.",
 			MaxLoopCycles: 5,
@@ -35,7 +35,7 @@ func TestLoop_secondRunDeliversEvents(t *testing.T) {
 		Provider: fp,
 		Registry: tools.NewRegistry(),
 		View:     view,
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "one"); err != nil {
 		t.Fatalf("first Run() error: %v", err)

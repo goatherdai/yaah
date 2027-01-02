@@ -119,7 +119,7 @@ func TestLoop_TurnCheckpoint_OnePerTurn(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok"})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
@@ -128,7 +128,7 @@ func TestLoop_TurnCheckpoint_OnePerTurn(t *testing.T) {
 			TurnCheckpointer:      ckpt,
 			TurnCheckpointEnabled: true,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "work")
 	if err != nil {
@@ -168,7 +168,7 @@ func TestLoop_TurnCheckpoint_NotCalledWhenDisabled(t *testing.T) {
 				turnCkToolResponse("tc1", "noop", `{}`),
 				turnCkTextResponse("done"),
 			}}
-			loop := &Loop{Provider: fp, Registry: reg, Config: cfg}
+			loop := newTestLoopFromSpec(loopSpec{Provider: fp, Registry: reg, Config: cfg})
 			if _, err := loop.Run(context.Background(), "work"); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
@@ -195,7 +195,7 @@ func TestLoop_TurnRestore_OnToolPhaseError(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok"})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
@@ -206,7 +206,7 @@ func TestLoop_TurnRestore_OnToolPhaseError(t *testing.T) {
 			TurnCheckpointer:      ckpt,
 			TurnCheckpointEnabled: true,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "work")
 	if err != nil {
@@ -253,7 +253,7 @@ func TestLoop_TurnRestore_ExhaustionRetries(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok"})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
@@ -263,7 +263,7 @@ func TestLoop_TurnRestore_ExhaustionRetries(t *testing.T) {
 			TurnCheckpointer:      ckpt,
 			TurnCheckpointEnabled: true,
 		},
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "work")
 	if err != nil {
@@ -302,7 +302,7 @@ func TestLoop_TurnRestore_MaxRestoresHonored(t *testing.T) {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "noop", result: "ok"})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Provider: fp,
 		Registry: reg,
 		Config: LoopConfig{
@@ -312,7 +312,7 @@ func TestLoop_TurnRestore_MaxRestoresHonored(t *testing.T) {
 			TurnCheckpointer:      ckpt,
 			TurnCheckpointEnabled: true,
 		},
-	}
+	})
 
 	_, err := loop.Run(context.Background(), "work")
 	var maxErr MaxIterationsError

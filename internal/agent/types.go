@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
@@ -14,7 +13,6 @@ import (
 	"github.com/goatherdai/yaah/internal/permissions"
 	"github.com/goatherdai/yaah/internal/promptqueue"
 	"github.com/goatherdai/yaah/internal/providerhealth"
-	"github.com/goatherdai/yaah/internal/pubsub"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/toolcontract"
@@ -95,6 +93,12 @@ type Loop struct {
 	Config LoopConfig
 	State  LoopState
 
+	// validationErr records the assembly verdict computed by the single
+	// constructor (newLoop). Run refuses an invalid assembly instead of
+	// silently repairing it; the vendor model default that used to mask an
+	// empty Config.Model is gone.
+	validationErr error
+
 	Provider Provider
 	Registry ToolRegistry
 	// View receives agent events (tokens, thinking, flush, tool starts/ends,
@@ -109,21 +113,16 @@ type Loop struct {
 	// second goroutine calling View.HandleEvent.
 	BeforeViewEvents func()
 
-	broker     *pubsub.Broker[Event]
-	brokerView *BrokerView
-	// brokerClosed is true once publishDone closed the broker;
-	// applyDefaults re-arms it on the next Run (finding A4). It is
-	// unsynchronized BY DESIGN: Runs on one Loop must be sequential —
-	// Run → publishDone sets it, the next Run's applyDefaults clears it.
-	// Concurrent Runs on a single Loop are not supported.
-	brokerClosed bool
-	ctxMgrMu     sync.Mutex // guards lazy CtxMgr fills from concurrent tool goroutines
-
 	// pipelineOverride, when non-nil, replaces the middleware pipeline
 	// buildPipeline would otherwise assemble. Test-only seam: production
 	// code leaves it nil and the loop always uses the fixed composition.
 	pipelineOverride *pipeline.Pipeline
 
+	// LLM is the eagerly-assembled LLM client. The constructor creates it once
+	// (finding F2/F9); each Run only rebinds its broker-dependent callbacks to
+	// that Run's event generation. The client also owns the live serving route
+	// (its model/provider fields rotate on a fallback), so the immutable Loop is
+	// never rewritten after a fallback.
 	LLM *llm.Client
 	// Breaker is injected by the composition root and shared by every loop
 	// using the same yaah home. Nil leaves directly-built test loops unchanged.
@@ -195,45 +194,22 @@ type Loop struct {
 	ApproveCallFn        func(ctx context.Context, callID, name, args string) bool `json:"-"`
 	ContinueAfterMaxIter func() bool                                               `json:"-"`
 	ConflictTracker      toolcontract.ConflictDetector
-	CtxMgr               *ContextManager
+	// CtxMgr is the eagerly-assembled context manager (finding F2/F9). The
+	// constructor creates and configures it once; each Run rebinds its Broker
+	// to that Run's event generation (State stays &Loop.State).
+	CtxMgr *ContextManager
 
 	toolConcurrency *pipeline.ToolConcurrencyMiddleware
 	subAgentSem     chan struct{}
 
-	// traceMw is the pipeline's goatherd trace middleware (nil when tracing is
-	// off), hung on the loop by buildPipeline. Dispatch writes each call's
-	// trace declaration through it the moment the call starts, so the trace
-	// records intent before outcome (yaah-4nsi). Set before any run goroutine
-	// starts and read by them, like toolConcurrency above.
-	traceMw *pipeline.GoatherdTraceMiddleware
-
-	// unslottedGates counts quality-gate validator dispatches that ran
-	// without taking a sub-agent slot. The gate path acquires the
-	// semaphore non-blockingly — a blocking acquire deadlocks at
-	// MaxSubAgentConcurrency == 1, where the parent dispatch already
-	// holds the only slot — so a validator can run outside the configured
-	// cap. That trade (correctness over efficiency) is kept; the count
-	// makes the oversubscription observable instead of invisible
-	// (yaah-eyh).
-	unslottedGates atomic.Int64
-
-	toolDefsCache []types.ToolDef
-	toolDefsGen   int
-
-	// roles is the session's own role registry (yaah-1000), assigned by
-	// LoopBuilder.Build (loop.roles = b.RoleRegistry), not by a With* option:
-	// the quality-gate verdict check reads role
+	// roles is the session's own role registry (yaah-1000), set through the
+	// assemblyWithRoleRegistry assembly option in LoopBuilder.Build, not by a
+	// plain With* option: the quality-gate verdict check reads role
 	// contracts from it instead of the process-wide default registry. Nil
 	// resolves the zero profile (no verdict contract).
 	roles *subagent.RoleRegistry
 
-	usageMu   sync.Mutex
-	toolIDGen atomic.Int64
-
-	// subAgentIDGen assigns each spawned sub-agent a unique identifier
-	// ("sa-N"), independent of tool-execution IDs, so views can correlate
-	// a sub-agent's start/end/result across events and with its tool call.
-	subAgentIDGen atomic.Int64
+	usageMu sync.Mutex
 }
 
 // LoopConfig holds immutable configuration set once before Run.

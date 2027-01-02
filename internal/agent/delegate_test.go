@@ -264,11 +264,11 @@ func TestLoop_subAgentConcurrencyCap(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: runner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:          5,
 		MaxSubAgentConcurrency: maxConc}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "fan out"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -297,7 +297,7 @@ func TestLoop_subAgentParallelWithoutCap(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: runner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}, Provider: fp, Registry: reg}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}, Provider: fp, Registry: reg})
 	start := time.Now()
 	if _, err := loop.Run(context.Background(), "fan out"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -341,7 +341,7 @@ func TestLoop_subAgentInterruptPropagation(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: runner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}, Provider: fp, Registry: reg}
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5}, Provider: fp, Registry: reg})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -407,11 +407,11 @@ func TestLoop_subAgentStuckChildTimeout(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: hangingRunner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:     5,
 		StuckChildTimeout: 100 * time.Millisecond}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	start := time.Now()
 	resp, err := loop.Run(context.Background(), "hang")
@@ -465,11 +465,11 @@ func TestLoop_stuckChildPreservesPartial(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: hangingRunner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:     5,
 		StuckChildTimeout: 100 * time.Millisecond}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "hang"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -532,11 +532,11 @@ func TestLoop_subAgentHeartbeatKeepsAlive(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: beatingRunner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:     5,
 		StuckChildTimeout: 50 * time.Millisecond}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	resp, err := loop.Run(context.Background(), "beat")
 	if err != nil {
@@ -578,11 +578,11 @@ func TestLoop_subAgentStuckChildDisabled(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: hangingRunner})
 
-	loop := &Loop{Config: LoopConfig{SystemPrompt: "test",
+	loop := newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
 		MaxLoopCycles:     5,
 		StuckChildTimeout: 0}, Provider: fp,
 		Registry: reg,
-	}
+	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
@@ -657,7 +657,7 @@ func TestLoop_backgroundSubAgentSurvivesDispatchingTurn(t *testing.T) {
 
 	rv := &recordingView{}
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config: LoopConfig{
 			SystemPrompt:      "test",
 			MaxLoopCycles:     5,
@@ -668,7 +668,7 @@ func TestLoop_backgroundSubAgentSurvivesDispatchingTurn(t *testing.T) {
 		View:           rv,
 		BackgroundJobs: mgr,
 		FollowUps:      followupCh,
-	}
+	})
 
 	start := time.Now()
 	resp, err := loop.Run(context.Background(), "background please")
@@ -769,7 +769,7 @@ func TestLoop_foregroundSubAgentUsageFolded(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: runner, RoleNames: []string{"tester"}})
 
-	loop := &Loop{
+	loop := newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: fp,
 		Registry: reg,
@@ -777,7 +777,7 @@ func TestLoop_foregroundSubAgentUsageFolded(t *testing.T) {
 			copied := u
 			gotSub = &copied
 		},
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "delegate please"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -836,14 +836,14 @@ func TestLoop_foregroundSubAgentUsageFoldedLive(t *testing.T) {
 	reg := tools.NewEmptyRegistry()
 	reg.Register(&tools.DelegateTool{Runner: runner, RoleNames: []string{"tester"}})
 
-	loop = &Loop{
+	loop = newTestLoopFromSpec(loopSpec{
 		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
 		Provider: fp,
 		Registry: reg,
 		OnSubUsage: func(u types.Usage) {
 			subUsageFired.Store(true)
 		},
-	}
+	})
 
 	if _, err := loop.Run(context.Background(), "delegate please"); err != nil {
 		t.Fatalf("Run() error: %v", err)
@@ -856,7 +856,7 @@ func TestLoop_foregroundSubAgentUsageFoldedLive(t *testing.T) {
 // small parent conversation. It also keeps nested usage separable for the
 // per-dispatch usage fact.
 func TestLoop_childUsageKeepsParentContextCounters(t *testing.T) {
-	loop := &Loop{}
+	loop := newTestLoopFromSpec(loopSpec{})
 	loop.addUsage(types.Usage{PromptTokens: 100, CompletionTokens: 10, TotalTokens: 110, CachedPromptTokens: 10})
 	loop.addSubAgentUsage(types.Usage{PromptTokens: 500, CompletionTokens: 50, TotalTokens: 550, CachedPromptTokens: 50})
 
