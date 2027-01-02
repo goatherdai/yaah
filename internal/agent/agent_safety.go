@@ -6,6 +6,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/agent/pipeline"
 	"github.com/goatherdai/yaah/internal/permissions"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -70,30 +71,54 @@ func abbreviateArgs(args string, maxLen int) string {
 	return string(runes[:maxLen-3]) + "..."
 }
 
-// alwaysDangerous lists tool names that require approval even when they
-// are absent from the registry. Shell tools are platform-gated out of the
+// alwaysDangerous reports whether name requires approval even when it
+// is absent from the registry. Shell tools are platform-gated out of the
 // registry (bash on Windows, powershell elsewhere), and classifying them
 // via registry lookup alone made the approval gate platform-dependent.
-// Unknown names stay ungated here; MCP-tool policy is handled separately.
-var alwaysDangerous = map[string]bool{
-	"bash":       true,
-	"powershell": true,
+// The set is derived from the capability table's DangerPolicyAlways entries.
+func alwaysDangerous(name string) bool {
+	p, ok := toolcontract.PolicyFor(name)
+	return ok && p.Danger == toolcontract.DangerPolicyAlways
 }
 
 // dangerousCall reports whether a call would mutate refs, files, or processes,
-// using the registry's DangerClassifier when the tool has one and the
-// alwaysDangerous table for shell names no platform registry carries. It is
-// the danger vocabulary the Authorize gate stages classify with, so the
-// approval layer and the required dispatch gate cannot disagree about
-// what is dangerous.
+// using the capability table for the declared danger policy and the registry's
+// DangerClassifier when the tool has one. It is the danger vocabulary the
+// Authorize gate stages classify with, so the approval layer and the required
+// dispatch gate cannot disagree about what is dangerous.
+//
+// Classification fails closed: a tool the capability table does not declare is
+// dangerous, and a policy that claims a classifier the registry's tool lacks is
+// dangerous too.
 func (l *Loop) dangerousCall(name, args string) bool {
+	p, ok := toolcontract.PolicyFor(name)
+	if !ok {
+		// Fail closed: an undeclared tool gets no benefit of the doubt.
+		return true
+	}
 	if !registryNil(l.Registry) {
 		if t := l.Registry.Get(name); t != nil {
-			dc, ok := t.(DangerClassifier)
-			return ok && dc.IsDangerous(args)
+			switch p.Danger {
+			case toolcontract.DangerPolicyAlways:
+				return true
+			case toolcontract.DangerPolicyClassifier:
+				dc, ok := t.(DangerClassifier)
+				if !ok {
+					// The table claims a classifier the tool lacks: fail closed.
+					return true
+				}
+				return dc.IsDangerous(args)
+			}
+			return false
 		}
 	}
-	return alwaysDangerous[name]
+	// Registry miss: the derived alwaysDangerous set still gates the
+	// platform-gated shell names, and a declared classifier the registry
+	// cannot supply fails closed.
+	if alwaysDangerous(name) {
+		return true
+	}
+	return p.Danger == toolcontract.DangerPolicyClassifier
 }
 
 // approveTool consults the session's approval surface for a tool call.

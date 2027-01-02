@@ -52,8 +52,8 @@ func (r *portFakeRegistry) Generation() int                                     
 func TestLoopRunsAgainstFakeRegistry(t *testing.T) {
 	reg := &portFakeRegistry{
 		tools: map[string]Tool{
-			"echo":    portFakeTool{name: "echo", desc: "echo a value", schema: `{"type":"object","properties":{"text":{"type":"string"}}}`},
-			"cleanup": portDangerousTool{portFakeTool{name: "cleanup", desc: "remove files", schema: `{"type":"object"}`}},
+			"read":  portFakeTool{name: "read", desc: "echo a value", schema: `{"type":"object","properties":{"text":{"type":"string"}}}`},
+			"write": portDangerousTool{portFakeTool{name: "write", desc: "remove files", schema: `{"type":"object"}`}},
 		},
 		gen: 1,
 	}
@@ -64,7 +64,7 @@ func TestLoopRunsAgainstFakeRegistry(t *testing.T) {
 	if len(defs) != 2 {
 		t.Fatalf("tool defs = %d, want 2", len(defs))
 	}
-	if defs[0].Function.Name != "cleanup" || defs[1].Function.Name != "echo" {
+	if defs[0].Function.Name != "read" || defs[1].Function.Name != "write" {
 		t.Errorf("tool defs not in registry order: %+v", defs)
 	}
 	var params map[string]any
@@ -74,11 +74,14 @@ func TestLoopRunsAgainstFakeRegistry(t *testing.T) {
 	if params["additionalProperties"] != false {
 		t.Errorf("schema not closed: %s", defs[1].Function.Parameters)
 	}
-	if !loop.dangerousCall("cleanup", `{}`) {
+	if !loop.dangerousCall("write", `{}`) {
 		t.Error("danger classifier on the fake tool was not consulted")
 	}
-	if loop.dangerousCall("echo", `{}`) {
-		t.Error("a tool without DangerClassifier must not be dangerous")
+	if loop.dangerousCall("read", `{}`) {
+		t.Error("a declared-safe tool must not be dangerous")
+	}
+	if !loop.dangerousCall("unclassified_tool", `{}`) {
+		t.Error("an undeclared tool must fail closed as dangerous")
 	}
 
 	rs.toolDefsCache = nil
@@ -109,8 +112,11 @@ func TestTypedNilRegistryBehavesAsAbsent(t *testing.T) {
 	if got := loop.readOnlyTools(); got != nil {
 		t.Errorf("read-only tools with no registry = %v, want nil", got)
 	}
-	if loop.dangerousCall("echo", `{}`) {
-		t.Error("a missing registry must not classify an unknown tool as dangerous")
+	if loop.dangerousCall("read", `{}`) {
+		t.Error("a missing registry must not classify a declared-safe tool as dangerous")
+	}
+	if !loop.dangerousCall("mystery", `{}`) {
+		t.Error("an undeclared tool must fail closed as dangerous even with a missing registry")
 	}
 
 	sub := NewSubAgentLoop(nil, nilConcrete, "model", "prompt", SubAgentConfig{})

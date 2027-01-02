@@ -302,12 +302,12 @@ func authorizeCases() []authorizeCase {
 			want: authorizeWant{gate: pipeline.GateAsk, origin: pipeline.OriginRuleset, admitted: true, ruleMatched: true, dispatch: true},
 		},
 		{
-			// Read-only mode does not withhold a non-mutating remote tool,
-			// but an MCP name is never in the inspection set, so the
-			// admission axis refuses it at dispatch.
+			// Read-only mode withholds the non-mutating remote tool too: an
+			// MCP name is not in the capability table, so it fails closed as
+			// dangerous and the mode floor withholds it.
 			name: "mcp/readonly/posture-ask", tools: ReadOnlyTools, mcp: "ask", mcpTool: true,
 			tool: mcpToolName, args: mcpArgs,
-			want: authorizeWant{gate: pipeline.GateAsk, origin: pipeline.OriginMCPPosture, admitted: false, narrowedBy: pipeline.OriginToolLevel, dispatch: false, refusal: "not available at the current tool level"},
+			want: authorizeWant{gate: pipeline.GateWithheld, origin: pipeline.OriginModeFloor, admitted: false, narrowedBy: pipeline.OriginToolLevel, dispatch: false, refusal: "not available at the current tool level"},
 		},
 		{
 			// A sub-agent has no approval bridge: an ask rule it cannot
@@ -320,18 +320,18 @@ func authorizeCases() []authorizeCase {
 
 		// --- Unknown tool -------------------------------------------------
 		{
+			// An undeclared tool fails closed as dangerous and answers to the
+			// global approval posture (ask by default).
 			name: "unknown/full/no-rule", tools: FullTools,
 			tool: "mystery", args: unknownArgs,
-			want: authorizeWant{gate: pipeline.GatePass, origin: pipeline.OriginNone, admitted: true, dispatch: true},
+			want: authorizeWant{gate: pipeline.GateAsk, origin: pipeline.OriginDanger, admitted: true, dispatch: true},
 		},
 		{
-			// The gate axis knows nothing about a name no table carries, so
-			// the middleware passes it; the admission axis refuses it. This
-			// is the documented division of labour, not a hole: nothing
-			// dispatches a call admitTool refuses.
+			// The admission axis refuses a name the inspection set does not
+			// carry; the gate axis withholds it as dangerous in plan mode.
 			name: "unknown/readonly/no-rule", tools: ReadOnlyTools,
 			tool: "mystery", args: unknownArgs,
-			want: authorizeWant{gate: pipeline.GatePass, origin: pipeline.OriginNone, admitted: false, narrowedBy: pipeline.OriginToolLevel, dispatch: false, refusal: "not available at the current tool level"},
+			want: authorizeWant{gate: pipeline.GateWithheld, origin: pipeline.OriginModeFloor, admitted: false, narrowedBy: pipeline.OriginToolLevel, dispatch: false, refusal: "not available at the current tool level"},
 		},
 
 		// --- Sub-agent ruleset enforcement -------------------------------

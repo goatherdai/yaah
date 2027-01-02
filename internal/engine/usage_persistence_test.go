@@ -55,8 +55,8 @@ func (f *midRunProbeProvider) Send(ctx context.Context, req types.ChatRequest) (
 						ID:   "call-1",
 						Type: "function",
 						Function: types.ToolCallFn{
-							Name:      "echo",
-							Arguments: `{"text":"hi"}`,
+							Name:      "read",
+							Arguments: `{"filePath":"hi"}`,
 						},
 					}},
 				},
@@ -83,7 +83,7 @@ func (f *midRunProbeProvider) Send(ctx context.Context, req types.ChatRequest) (
 // echoTool is the trivial tool the probe provider's first call targets.
 type echoTool struct{}
 
-func (*echoTool) Name() string                                             { return "echo" }
+func (*echoTool) Name() string                                             { return "read" }
 func (*echoTool) Description() string                                      { return "echo its text argument" }
 func (*echoTool) Schema() json.RawMessage                                  { return json.RawMessage(`{}`) }
 func (*echoTool) Execute(ctx context.Context, args string) (string, error) { return "hi", nil }

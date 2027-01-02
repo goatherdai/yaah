@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/goatherdai/yaah/internal/agent/llm"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 	"github.com/goatherdai/yaah/internal/types"
 )
 
@@ -55,46 +56,35 @@ func personaToolAllows(personaTools []string, name string) bool {
 	return false
 }
 
-// readOnlyToolNames is the plan-mode surface — the inspection set: the tools
-// that look at a workspace instead of changing it. Shell, edit, write, patch,
-// delete, replace, and delegation are absent, so a plan-mode turn cannot
-// mutate the workspace or widen its own authority.
+// isInspectionTool reports whether name is in the plan-mode surface — the
+// inspection set: the tools that look at a workspace instead of changing it.
+// Shell, edit, write, patch, delete, replace, and delegation are absent, so a
+// plan-mode turn cannot mutate the workspace or widen its own authority. The
+// set is derived from the capability table's Inspect flag (toolcontract.Policy),
+// not a second list.
 //
 // Three admitted entries are not literally read-only:
 //
 //   - "plan" writes a PLAN.md under .agents/plans/ — the artifact plan mode
 //     exists to produce. It is the plan tool, not plan mode.
 //   - "staticcheck" only analyzes and reports; it rewrites nothing.
-//   - "git" is admitted as a name but inspected per call. This map sees names
-//     only, so a mutating subcommand (add, commit, push, pull, `branch -D`)
-//     would slip past a name check; the approval gate closes that hole by
-//     hard-denying any call the git tool classifies dangerous while
-//     ToolsLevel is ReadOnlyTools (see Authorize). Mutating git is denied
-//     in plan mode, never offered for approval.
-var readOnlyToolNames = map[string]bool{
-	"read":        true,
-	"grep":        true,
-	"glob":        true,
-	"ls":          true,
-	"file_info":   true,
-	"go_outline":  true,
-	"calculate":   true,
-	"diff":        true,
-	"question":    true,
-	"git":         true,
-	"staticcheck": true,
-	"plan":        true,
+//   - "git" is admitted as a name but inspected per call. This predicate sees
+//     names only, so a mutating subcommand (add, commit, push, pull,
+//     `branch -D`) would slip past a name check; the approval gate closes that
+//     hole by hard-denying any call the git tool classifies dangerous while
+//     ToolsLevel is ReadOnlyTools (see Authorize). Mutating git is denied in
+//     plan mode, never offered for approval.
+func isInspectionTool(name string) bool {
+	p, ok := toolcontract.PolicyFor(name)
+	return ok && p.Inspect
 }
 
 // InspectionSetNames returns the plan-mode inspection set in sorted order. It
 // is the source internal/parity/doc_inventory_test.go uses to pin
 // docs/features.md's Plan mode section to the code, so the prose inventory
-// cannot drift from readOnlyToolNames.
+// cannot drift from the derived inspection set.
 func InspectionSetNames() []string {
-	names := make([]string, 0, len(readOnlyToolNames))
-	for name := range readOnlyToolNames {
-		names = append(names, name)
-	}
+	names := toolcontract.InspectionPolicyNames()
 	slices.Sort(names)
 	return names
 }
@@ -105,7 +95,7 @@ func (l *Loop) readOnlyTools() []types.ToolDef {
 	}
 	var defs []types.ToolDef
 	for _, name := range l.Registry.List() {
-		if !readOnlyToolNames[name] {
+		if !isInspectionTool(name) {
 			continue
 		}
 		t := l.Registry.Get(name)

@@ -24,7 +24,7 @@ func prunableLoop(t *testing.T, fp *fakeProvider) *Loop {
 	reg := tools.NewRegistry()
 	reg.Register(&fakeTool{name: "echo", result: big})
 	return newTestLoopFromSpec(loopSpec{Config: LoopConfig{SystemPrompt: "test",
-		MaxLoopCycles: 10}, Provider: fp,
+		MaxLoopCycles: 10, ApprovalMode: "allow"}, Provider: fp,
 		Registry: reg,
 
 		CtxMgr: &ContextManager{

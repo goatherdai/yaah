@@ -336,7 +336,7 @@ func TestToolEventsCarryTheRunTurnID(t *testing.T) {
 
 	view := &recordingView{}
 	loop := newTestLoopFromSpec(loopSpec{
-		Config:    LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID},
+		Config:    LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, SessionID: sessionID, ApprovalMode: "allow"},
 		Provider:  &fakeProvider{responses: toolCallTurnResponses()},
 		Registry:  reg,
 		View:      view,

@@ -38,6 +38,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/commandgate"
 	"github.com/goatherdai/yaah/internal/permissionrules"
+	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
 // Effect, Rule and Rules alias the vocabulary types in the dependency-free
@@ -256,7 +257,7 @@ func ResourceFor(tool, argsJSON string) string {
 	return ""
 }
 
-// MutatingFileTools lists the tools whose calls mutate the file tree:
+// MutatingFileTools returns the tools whose calls mutate the file tree:
 // the write/edit family, the move/copy family, and the bulk/patch/replace
 // forms. It is the set the delegate-inheritance ceiling (parity W5.7)
 // propagates: a deny rule on one of these binds every sub-agent dispatch.
@@ -266,21 +267,24 @@ func ResourceFor(tool, argsJSON string) string {
 // up as a baffling tool error one level removed from the rule that caused
 // it. Shell restriction stays the parent's job (the mode axis and the
 // supervision guard already act there).
-var MutatingFileTools = map[string]bool{
-	"write":      true,
-	"edit":       true,
-	"append":     true,
-	"delete":     true,
-	"patch":      true,
-	"move":       true,
-	"move_tree":  true,
-	"copy":       true,
-	"copy_tree":  true,
-	"mkdir":      true,
-	"rmdir":      true,
-	"bulk_files": true,
-	"replace":    true,
-	"apply_out":  true,
+//
+// The set is derived from the capability table's MutatesFiles flag
+// (toolcontract.Policy), not a second list.
+func MutatingFileTools() map[string]bool {
+	out := make(map[string]bool)
+	for name, p := range toolcontract.Policies() {
+		if p.MutatesFiles {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+// IsMutatingFileTool reports whether name is declared in the capability table
+// as mutating the file tree.
+func IsMutatingFileTool(name string) bool {
+	p, ok := toolcontract.PolicyFor(name)
+	return ok && p.MutatesFiles
 }
 
 // InheritedCeiling filters a ruleset down to what sub-agent dispatches
@@ -291,7 +295,7 @@ var MutatingFileTools = map[string]bool{
 func InheritedCeiling(rules Rules) Rules {
 	var out Rules
 	for _, rule := range rules {
-		if rule.Effect == Deny && MutatingFileTools[rule.Tool] {
+		if rule.Effect == Deny && IsMutatingFileTool(rule.Tool) {
 			out = append(out, rule)
 		}
 	}

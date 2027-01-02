@@ -82,7 +82,7 @@ func toolCallRunEvents(t *testing.T, prompt string) (starts []*ToolStartEvent, e
 
 	view := &recordingView{}
 	loop := newTestLoopFromSpec(loopSpec{
-		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
+		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, ApprovalMode: "allow"},
 		Provider: fp,
 		Registry: reg,
 		View:     view,
@@ -165,7 +165,7 @@ func TestToolCallKey_OneLoopTwoRunsCannotCollide(t *testing.T) {
 	reg.Register(&fakeTool{name: "echo", result: "ok"})
 	view := &recordingView{}
 	loop := newTestLoopFromSpec(loopSpec{
-		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5},
+		Config:   LoopConfig{SystemPrompt: "test", MaxLoopCycles: 5, ApprovalMode: "allow"},
 		Provider: fp,
 		Registry: reg,
 		View:     view,

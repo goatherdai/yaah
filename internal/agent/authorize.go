@@ -21,7 +21,7 @@ import (
 //
 // Neither consumer re-derives a policy: the ruleset is walked once here, the
 // danger classification runs once here, and the posture is derived once per
-// call. A name-keyed table (readOnlyToolNames, MCPToolNames, alwaysDangerous,
+// call. A name-keyed table (the capability table's Inspect set, MCPToolNames,
 // the registry's DangerClassifiers, Config.PersonaTools) keeps its own job —
 // only the decision path is shared.
 //
@@ -62,7 +62,7 @@ func (l *Loop) nameAdmission(name string) pipeline.RuleOrigin {
 	if len(l.Config.PersonaTools) > 0 && !personaToolAllows(l.Config.PersonaTools, name) {
 		return pipeline.OriginPersona
 	}
-	if l.Config.ToolsLevel == ReadOnlyTools && !readOnlyToolNames[name] {
+	if l.Config.ToolsLevel == ReadOnlyTools && !isInspectionTool(name) {
 		return pipeline.OriginToolLevel
 	}
 	return pipeline.OriginNone
