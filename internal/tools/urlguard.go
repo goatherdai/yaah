@@ -9,10 +9,24 @@ import (
 	"strings"
 )
 
-// ssrfGuardEnabled controls whether URL validation is active. Tests
-// disable it to allow httptest servers on 127.0.0.1; production never
-// touches it.
+// ssrfGuardEnabled controls whether URL validation is active.
+//
+// It is a PROCESS-WIDE SECURITY POSTURE by design and never session-scoped
+// state: the guard protects every fetch a tool makes in this process, and no
+// session may opt out of it — a per-session switch would turn bypassing SSRF
+// protection into a configuration choice (yaah-ioke). It is on in production.
+// Only tests flip it, through setSSRFGuard, so the httptest servers they start
+// on 127.0.0.1 are reachable; guard behavior itself is tested with it on
+// (withGuardEnabled).
 var ssrfGuardEnabled = true
+
+// setSSRFGuard is the only writer of ssrfGuardEnabled. It is unexported so
+// the knob cannot leave the package, and it exists so the mutation is
+// deliberate and greppable instead of a bare var write scattered across the
+// test files (yaah-ioke).
+func setSSRFGuard(enabled bool) {
+	ssrfGuardEnabled = enabled
+}
 
 // blockedCIDRs are network ranges that must not be reachable via the
 // webfetch or http tools. Covers loopback, "this network", RFC-1918
