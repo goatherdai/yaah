@@ -34,14 +34,14 @@ func TestSessionCloseKeepsFollowupsOpenThroughTheDrain(t *testing.T) {
 
 	draining := make(chan struct{})
 	release := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-ctx.Done()
 		close(draining)
 		<-release
-		return "result", ctx.Err()
+		return jobs.SubAgentResult{Text: "result"}, ctx.Err()
 	}
 
-	if _, err := bg.Launch(context.Background(), runner, "worker", "drain-test", "x", jobs.SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := bg.Launch(context.Background(), runner, "worker", "drain-test", "x", jobs.SubAgentParams{Role: "worker"}, 0, jobs.SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 
@@ -177,10 +177,10 @@ func TestSessionCloseLeavesInfraOpenOnDrainTimeout(t *testing.T) {
 	// A job that ignores cancellation and outlives any shrunk drain.
 	bg := jobs.NewBackgroundJobs()
 	hang := make(chan struct{})
-	if _, lerr := bg.Launch(context.Background(), func(ctx context.Context, prompt string, p jobs.SubAgentParams) (string, error) {
+	if _, lerr := bg.Launch(context.Background(), func(ctx context.Context, _ jobs.SubAgentRun, prompt string, p jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		<-hang
-		return "", ctx.Err()
-	}, "role", "hang", "hang", jobs.SubAgentParams{}, time.Minute); lerr != nil {
+		return jobs.SubAgentResult{Text: ""}, ctx.Err()
+	}, "role", "hang", "hang", jobs.SubAgentParams{}, time.Minute, jobs.SubAgentWorld{}); lerr != nil {
 		t.Fatalf("launch hanging job: %v", lerr)
 	}
 	t.Cleanup(func() { close(hang); _ = bg.CloseAndWait(5 * time.Second) })

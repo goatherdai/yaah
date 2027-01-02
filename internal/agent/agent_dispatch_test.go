@@ -245,7 +245,7 @@ func TestDispatch_WatchdogArmsAtWorldReadyNotAtSetup(t *testing.T) {
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runCtx = d.setupSubAgent(runCtx)
+	runCtx, run := d.setupSubAgent(runCtx)
 
 	// Provisioning: several multiples of the deadline pass with neither a
 	// readiness signal nor a heartbeat.
@@ -256,14 +256,14 @@ func TestDispatch_WatchdogArmsAtWorldReadyNotAtSetup(t *testing.T) {
 	}
 
 	// The world exists; from here heartbeats are expected and do arrive.
-	tools.WriteSubAgentWorld(runCtx, tools.SubAgentWorld{Resolved: "worktree"})
-	tools.NotifySubAgentReady(runCtx)
+	run.ReportWorld(tools.SubAgentWorld{Resolved: "worktree"})
+	run.NotifyReady()
 	for range 4 {
 		select {
 		case <-runCtx.Done():
 			t.Fatalf("watchdog killed a child that was heartbeating: %v", runCtx.Err())
 		case <-time.After(30 * time.Millisecond):
-			tools.SendHeartbeat(runCtx)
+			run.Beat()
 		}
 	}
 	if err := runCtx.Err(); err != nil {
@@ -279,9 +279,9 @@ func TestDispatch_ZeroHeartbeatKillIsDispatchStartup(t *testing.T) {
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runCtx = d.setupSubAgent(runCtx)
-	tools.WriteSubAgentWorld(runCtx, tools.SubAgentWorld{Resolved: "worktree"})
-	tools.NotifySubAgentReady(runCtx)
+	runCtx, run := d.setupSubAgent(runCtx)
+	run.ReportWorld(tools.SubAgentWorld{Resolved: "worktree"})
+	run.NotifyReady()
 
 	select {
 	case <-runCtx.Done():
@@ -308,12 +308,12 @@ func TestDispatch_MidRunHeartbeatStopIsStuckChild(t *testing.T) {
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runCtx = d.setupSubAgent(runCtx)
-	tools.WriteSubAgentWorld(runCtx, tools.SubAgentWorld{Resolved: "worktree"})
-	tools.NotifySubAgentReady(runCtx)
+	runCtx, run := d.setupSubAgent(runCtx)
+	run.ReportWorld(tools.SubAgentWorld{Resolved: "worktree"})
+	run.NotifyReady()
 
 	for range 3 {
-		tools.SendHeartbeat(runCtx)
+		run.Beat()
 		select {
 		case <-runCtx.Done():
 			t.Fatal("watchdog fired while heartbeats were flowing")
@@ -345,16 +345,16 @@ func TestDispatch_BufferedHeartbeatAtDeadlineIsNotStartup(t *testing.T) {
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runCtx = d.setupSubAgent(runCtx)
-	tools.WriteSubAgentWorld(runCtx, tools.SubAgentWorld{Resolved: "worktree"})
-	tools.NotifySubAgentReady(runCtx)
+	runCtx, run := d.setupSubAgent(runCtx)
+	run.ReportWorld(tools.SubAgentWorld{Resolved: "worktree"})
+	run.NotifyReady()
 
 	// Beat once (recorded), then queue one more beat into the buffered
 	// heartbeat channel right around the deadline so it is pending when
 	// the timer fires.
-	tools.SendHeartbeat(runCtx)
+	run.Beat()
 	time.Sleep(250 * time.Millisecond)
-	tools.SendHeartbeat(runCtx)
+	run.Beat()
 
 	select {
 	case <-runCtx.Done():

@@ -6,6 +6,7 @@ import (
 
 	"github.com/goatherdai/yaah/internal/config"
 	"github.com/goatherdai/yaah/internal/dispatch"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/tools/substrate"
@@ -37,20 +38,20 @@ func TestMakeTaskRunnerACPBackend(t *testing.T) {
 			if backend != "acp" || agent != "vibe" {
 				t.Fatalf("resolver got %q/%q", backend, agent)
 			}
-			return func(_ context.Context, prompt string, params tools.SubAgentParams) (string, error) {
+			return func(_ context.Context, _ jobs.SubAgentRun, prompt string, params tools.SubAgentParams) (jobs.SubAgentResult, error) {
 				called = true
 				seenParams = params
-				return "ACP:" + prompt, nil
+				return jobs.SubAgentResult{Text: "ACP:" + prompt}, nil
 			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
-	got, err := run(context.Background(), "hi", tools.SubAgentParams{Role: "developer"})
+	got, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{Role: "developer"})
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if !called || got != "ACP:hi" {
-		t.Fatalf("called=%v text=%q", called, got)
+	if !called || got.Text != "ACP:hi" {
+		t.Fatalf("called=%v text=%q", called, got.Text)
 	}
 	if seenParams.OutputLimit != 7 {
 		t.Fatalf("ACP runner saw output limit %d, want resolved cap 7", seenParams.OutputLimit)
@@ -66,14 +67,14 @@ func TestMakeTaskRunnerACPUsesWorkspaceWorkdir(t *testing.T) {
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner {
-			return func(_ context.Context, _ string, params tools.SubAgentParams) (string, error) {
+			return func(_ context.Context, _ jobs.SubAgentRun, _ string, params tools.SubAgentParams) (jobs.SubAgentResult, error) {
 				seen = params
-				return "ok", nil
+				return jobs.SubAgentResult{Text: "ok"}, nil
 			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
-	if _, err := run(context.Background(), "hi", tools.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if seen.Workdir != "/session/worktree" {
@@ -101,14 +102,14 @@ func TestMakeTaskRunnerACPPrefersWorkspaceWorkdir(t *testing.T) {
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner {
-			return func(_ context.Context, _ string, params tools.SubAgentParams) (string, error) {
+			return func(_ context.Context, _ jobs.SubAgentRun, _ string, params tools.SubAgentParams) (jobs.SubAgentResult, error) {
 				seen = params
-				return "ok", nil
+				return jobs.SubAgentResult{Text: "ok"}, nil
 			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
-	if _, err := run(context.Background(), "hi", tools.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if seen.Workdir != "/sandbox/workspace" {
@@ -123,13 +124,15 @@ func TestMakeTaskRunnerACPRefusesProposalLane(t *testing.T) {
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner {
-			return func(context.Context, string, tools.SubAgentParams) (string, error) { return "ok", nil }
+			return func(context.Context, jobs.SubAgentRun, string, tools.SubAgentParams) (jobs.SubAgentResult, error) {
+				return jobs.SubAgentResult{Text: "ok"}, nil
+			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
 	// A background job has no lane on ctx; the concrete lane must ride in
 	// SubAgentParams so the guard still fires.
-	_, err := run(context.Background(), "hi", tools.SubAgentParams{
+	_, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{
 		Role: "developer", Lane: "retained", DispatchLane: string(dispatch.LaneProposal),
 	})
 	if err == nil {
@@ -144,11 +147,13 @@ func TestMakeTaskRunnerACPAllowsRetainedReportLane(t *testing.T) {
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner {
-			return func(context.Context, string, tools.SubAgentParams) (string, error) { return "ok", nil }
+			return func(context.Context, jobs.SubAgentRun, string, tools.SubAgentParams) (jobs.SubAgentResult, error) {
+				return jobs.SubAgentResult{Text: "ok"}, nil
+			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
-	if _, err := run(context.Background(), "hi", tools.SubAgentParams{
+	if _, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{
 		Role: "developer", Lane: "retained", DispatchLane: string(dispatch.LaneReport),
 	}); err != nil {
 		t.Fatalf("report lane on a retained world should be allowed: %v", err)
@@ -163,11 +168,13 @@ func TestMakeTaskRunnerACPRefusesNonLocalWorkspace(t *testing.T) {
 			"developer": {Backend: "acp", ACPAgent: "vibe"},
 		}},
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner {
-			return func(context.Context, string, tools.SubAgentParams) (string, error) { return "ok", nil }
+			return func(context.Context, jobs.SubAgentRun, string, tools.SubAgentParams) (jobs.SubAgentResult, error) {
+				return jobs.SubAgentResult{Text: "ok"}, nil
+			}
 		},
 	}
 	run := makeTaskRunner(opts, 1)
-	if _, err := run(dispatch.WithLane(context.Background(), dispatch.LaneReport), "hi", tools.SubAgentParams{Role: "developer"}); err == nil {
+	if _, err := run(dispatch.WithLane(context.Background(), dispatch.LaneReport), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{Role: "developer"}); err == nil {
 		t.Fatal("a container workdir must not be handed to a host child process")
 	}
 }
@@ -181,7 +188,7 @@ func TestMakeTaskRunnerMissingACPAgentFailsClosed(t *testing.T) {
 		resolveTaskRunner: func(backend, agent string) tools.TaskRunner { return nil },
 	}
 	run := makeTaskRunner(opts, 1)
-	if _, err := run(context.Background(), "hi", tools.SubAgentParams{Role: "developer"}); err == nil {
+	if _, err := run(context.Background(), jobs.SubAgentRun{}, "hi", tools.SubAgentParams{Role: "developer"}); err == nil {
 		t.Fatal("unknown ACP agent should fail closed")
 	}
 }

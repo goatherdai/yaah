@@ -31,9 +31,9 @@ func collectSink() (*jobs.RunnerEventSink, func() []events.Event) {
 
 // noopRunner stands in for makeTaskRunner's closure; the decorator treats it
 // opaquely.
-func noopRunner(res string, err error) func(context.Context, string, jobs.SubAgentParams) (string, error) {
-	return func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return res, err
+func noopRunner(res string, err error) func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+	return func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: res}, err
 	}
 }
 
@@ -45,17 +45,17 @@ func TestDecorateRunnerEventsEmitsPairedStartEnd(t *testing.T) {
 	// positive-duration pin below would flake. 25ms exceeds the worst-case
 	// tick on every platform, keeping the pin meaningful (Duration measures
 	// the base run's elapsed time) without weakening it to >= 0.
-	runner := decorateRunnerEvents(func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	runner := decorateRunnerEvents(func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		time.Sleep(25 * time.Millisecond)
-		return noopRunner("the report", nil)(ctx, prompt, params)
+		return noopRunner("the report", nil)(ctx, run, prompt, params)
 	}, sink)
 
-	res, err := runner(context.Background(), "review this diff", jobs.SubAgentParams{Role: "reviewer"})
+	res, err := runner(context.Background(), jobs.SubAgentRun{}, "review this diff", jobs.SubAgentParams{Role: "reviewer"})
 	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
-	if res != "the report" {
-		t.Errorf("res = %q, want the base result passed through", res)
+	if res.Text != "the report" {
+		t.Errorf("res = %q, want the base result passed through", res.Text)
 	}
 
 	evts := snapshot()
@@ -95,7 +95,7 @@ func TestDecorateRunnerEventsSilentWhenCallerReports(t *testing.T) {
 	runner := decorateRunnerEvents(noopRunner("ok", nil), sink)
 
 	ctx := jobs.WithRunnerLifecycleReported(context.Background())
-	if _, err := runner(ctx, "p", jobs.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := runner(ctx, jobs.SubAgentRun{}, "p", jobs.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	if got := snapshot(); len(got) != 0 {
@@ -107,7 +107,7 @@ func TestDecorateRunnerEventsErrorCarriesNoResult(t *testing.T) {
 	sink, snapshot := collectSink()
 	runner := decorateRunnerEvents(noopRunner("", context.DeadlineExceeded), sink)
 
-	if _, err := runner(context.Background(), "p", jobs.SubAgentParams{Role: "tester"}); err == nil {
+	if _, err := runner(context.Background(), jobs.SubAgentRun{}, "p", jobs.SubAgentParams{Role: "tester"}); err == nil {
 		t.Fatal("err = nil, want the base error passed through")
 	}
 
@@ -131,14 +131,14 @@ func TestDecorateRunnerEventsErrorCarriesNoResult(t *testing.T) {
 // fields the sa-N/bg-N end events set.
 func TestDecorateRunnerEventsEndCarriesResolvedModelAndWorld(t *testing.T) {
 	sink, snapshot := collectSink()
-	base := func(ctx context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
-		jobs.WriteSubAgentModel(ctx, "glm-4.7")
-		jobs.WriteSubAgentWorld(ctx, jobs.SubAgentWorld{Resolved: "worktree"})
-		return "done", nil
+	base := func(_ context.Context, run jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		run.ReportModel("glm-4.7")
+		run.ReportWorld(jobs.SubAgentWorld{Resolved: "worktree"})
+		return jobs.SubAgentResult{Text: "done"}, nil
 	}
 	runner := decorateRunnerEvents(base, sink)
 
-	if _, err := runner(context.Background(), "p", jobs.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := runner(context.Background(), jobs.SubAgentRun{}, "p", jobs.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -194,7 +194,7 @@ func TestNewDelegateToolWiresRunnerEvents(t *testing.T) {
 		// The zero-opts closure cannot dispatch (no provider) and returns a
 		// wrapped failure; the point is the lifecycle pair reaching the
 		// bound sink through the wiring, not the closure's success.
-		_, _ = tool.Runner(context.Background(), "wiring probe", jobs.SubAgentParams{Role: "developer"})
+		_, _ = tool.Runner(context.Background(), jobs.SubAgentRun{}, "wiring probe", jobs.SubAgentParams{Role: "developer"})
 	}()
 	select {
 	case <-done:
@@ -236,7 +236,7 @@ func TestDecorateRunnerEventsClipsPromptAndResult(t *testing.T) {
 	runner := decorateRunnerEvents(
 		noopRunner(strings.Repeat("r", eventResultClip+500), nil), sink)
 
-	runner(context.Background(), strings.Repeat("p", eventPromptClip+500), jobs.SubAgentParams{Role: "reviewer"})
+	runner(context.Background(), jobs.SubAgentRun{}, strings.Repeat("p", eventPromptClip+500), jobs.SubAgentParams{Role: "reviewer"})
 
 	evts := snapshot()
 	start := evts[0].(*events.SubAgentStartEvent)
@@ -259,15 +259,15 @@ func TestDecorateRunnerEventsUnboundSinkDropsQuietly(t *testing.T) {
 	// No Set: the composition root has not bound a view yet. The runner
 	// must not panic and must still return the base result.
 	runner := decorateRunnerEvents(noopRunner("ok", nil), &jobs.RunnerEventSink{})
-	res, err := runner(context.Background(), "p", jobs.SubAgentParams{Role: "analyst"})
-	if err != nil || res != "ok" {
-		t.Fatalf("res=%q err=%v, want a clean passthrough", res, err)
+	res, err := runner(context.Background(), jobs.SubAgentRun{}, "p", jobs.SubAgentParams{Role: "analyst"})
+	if err != nil || res.Text != "ok" {
+		t.Fatalf("res=%q err=%v, want a clean passthrough", res.Text, err)
 	}
 
 	// A nil sink must behave the same.
 	nilSink := decorateRunnerEvents(noopRunner("ok", nil), nil)
-	if res, err := nilSink(context.Background(), "p", jobs.SubAgentParams{}); err != nil || res != "ok" {
-		t.Fatalf("res=%q err=%v, want a clean passthrough with no sink", res, err)
+	if res, err := nilSink(context.Background(), jobs.SubAgentRun{}, "p", jobs.SubAgentParams{}); err != nil || res.Text != "ok" {
+		t.Fatalf("res=%q err=%v, want a clean passthrough with no sink", res.Text, err)
 	}
 }
 
@@ -283,7 +283,7 @@ func TestDecorateRunnerEventsConcurrentIDsUnique(t *testing.T) {
 	for range n {
 		go func() {
 			defer wg.Done()
-			if _, err := runner(context.Background(), "p", jobs.SubAgentParams{Role: "reviewer"}); err != nil {
+			if _, err := runner(context.Background(), jobs.SubAgentRun{}, "p", jobs.SubAgentParams{Role: "reviewer"}); err != nil {
 				t.Errorf("err = %v", err)
 			}
 		}()

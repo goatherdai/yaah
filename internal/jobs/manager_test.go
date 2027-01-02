@@ -39,13 +39,13 @@ func TestBackgroundJobs_LaunchAndDeliver(t *testing.T) {
 		mu.Unlock()
 	}
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		WriteSubAgentModel(ctx, "test-model")
-		AddSubAgentUsage(ctx, types.Usage{TotalTokens: 42})
-		return "done: " + prompt, nil
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		run.ReportModel("test-model")
+		run.AddUsage(types.Usage{TotalTokens: 42})
+		return SubAgentResult{Text: "done: " + prompt}, nil
 	}
 
-	id, err := m.Launch(context.Background(), runner, "analyst", "summarize", "read the file", SubAgentParams{Role: "analyst"}, 0)
+	id, err := m.Launch(context.Background(), runner, "analyst", "summarize", "read the file", SubAgentParams{Role: "analyst"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -99,18 +99,18 @@ func TestBackgroundJobs_SurvivesCallContextCancellation(t *testing.T) {
 		completed.Store(true)
 	}
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		// Simulate work that takes longer than the call context lives.
 		select {
 		case <-time.After(150 * time.Millisecond):
-			return "survived", nil
+			return SubAgentResult{Text: "survived"}, nil
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return SubAgentResult{Text: ""}, ctx.Err()
 		}
 	}
 
 	callCtx, callCancel := context.WithCancel(context.Background())
-	id, err := m.Launch(callCtx, runner, "worker", "slow task", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(callCtx, runner, "worker", "slow task", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -153,12 +153,12 @@ func TestBackgroundJobs_TimeoutBounds(t *testing.T) {
 		errMu.Unlock()
 	}
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
-		return "", ctx.Err()
+		return SubAgentResult{Text: ""}, ctx.Err()
 	}
 
-	id, err := m.Launch(context.Background(), runner, "worker", "hang", "x", SubAgentParams{Role: "worker"}, 80*time.Millisecond)
+	id, err := m.Launch(context.Background(), runner, "worker", "hang", "x", SubAgentParams{Role: "worker"}, 80*time.Millisecond, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -200,12 +200,12 @@ func TestBackgroundJobs_Cancel(t *testing.T) {
 	m := newTestManager()
 	defer m.Close()
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
-		return "", ctx.Err()
+		return SubAgentResult{Text: ""}, ctx.Err()
 	}
 
-	id, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -236,12 +236,12 @@ func TestBackgroundJobs_OnUsage(t *testing.T) {
 		mu.Unlock()
 	}
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		AddSubAgentUsage(ctx, types.Usage{PromptTokens: 100, CompletionTokens: 50, TotalTokens: 150})
-		return "ok", nil
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		run.AddUsage(types.Usage{PromptTokens: 100, CompletionTokens: 50, TotalTokens: 150})
+		return SubAgentResult{Text: "ok"}, nil
 	}
 
-	id, err := m.Launch(context.Background(), runner, "worker", "u", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "u", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -293,13 +293,13 @@ func TestBackgroundJobs_OnUsageDeltaLiveAttribution(t *testing.T) {
 		close(completed)
 	}
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		AddSubAgentUsage(ctx, types.Usage{PromptTokens: 40, CompletionTokens: 60, TotalTokens: 100})
-		AddSubAgentUsage(ctx, types.Usage{TotalTokens: 50})
-		return "ok", nil
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		run.AddUsage(types.Usage{PromptTokens: 40, CompletionTokens: 60, TotalTokens: 100})
+		run.AddUsage(types.Usage{TotalTokens: 50})
+		return SubAgentResult{Text: "ok"}, nil
 	}
 
-	id, err := m.Launch(context.Background(), runner, "worker", "u", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "u", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -338,15 +338,15 @@ func TestBackgroundJobs_MaxConcurrent(t *testing.T) {
 	m.MaxConcurrent = 1
 
 	block := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-block
-		return "ok", nil
+		return SubAgentResult{Text: "ok"}, nil
 	}
 
-	if _, err := m.Launch(context.Background(), runner, "worker", "a", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "a", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 		t.Fatalf("first Launch: %v", err)
 	}
-	_, err := m.Launch(context.Background(), runner, "worker", "b", "x", SubAgentParams{Role: "worker"}, 0)
+	_, err := m.Launch(context.Background(), runner, "worker", "b", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err == nil {
 		t.Fatal("expected concurrency-limit error on second launch, got nil")
 	}
@@ -358,13 +358,13 @@ func TestBackgroundJobs_CloseCancels(t *testing.T) {
 	m := newTestManager()
 
 	cancelled := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
 		close(cancelled)
-		return "", ctx.Err()
+		return SubAgentResult{Text: ""}, ctx.Err()
 	}
 
-	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 
@@ -394,11 +394,11 @@ func TestBackgroundJobs_RunnerError(t *testing.T) {
 	}
 
 	boom := errors.New("boom")
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		return "", boom
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: ""}, boom
 	}
 
-	id, err := m.Launch(context.Background(), runner, "worker", "fail", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "fail", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -448,12 +448,12 @@ func TestBackgroundJobs_SessionHooksFireOutsideLoop(t *testing.T) {
 		},
 	)
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		WriteSubAgentWorld(ctx, SubAgentWorld{Resolved: "worktree"})
-		NotifySubAgentStart(ctx, "test-model")
-		return "done", nil
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		run.ReportWorld(SubAgentWorld{Resolved: "worktree"})
+		run.NotifyStart("test-model")
+		return SubAgentResult{Text: "done"}, nil
 	}
-	id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -505,10 +505,10 @@ func TestBackgroundJobs_LoopHooksTakePrecedence(t *testing.T) {
 		sessionEnd.Add(1)
 	})
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		return "done", nil
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "done"}, nil
 	}
-	id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0)
+	id, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
@@ -533,13 +533,13 @@ func TestBackgroundJobs_List(t *testing.T) {
 	defer m.Close()
 
 	var wg sync.WaitGroup
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		defer wg.Done()
-		return prompt, nil
+		return SubAgentResult{Text: prompt}, nil
 	}
 	for i := 0; i < 3; i++ {
 		wg.Add(1)
-		if _, err := m.Launch(context.Background(), runner, "worker", "t", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+		if _, err := m.Launch(context.Background(), runner, "worker", "t", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 			t.Fatalf("Launch %d: %v", i, err)
 		}
 	}
@@ -593,13 +593,13 @@ func TestBackgroundJobs_CloseAndWaitJoinsRunningJobs(t *testing.T) {
 	// The runner stays mid-flight after cancellation until released:
 	// CloseAndWait must not report done while it is still running.
 	release := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
 		<-release
-		return "", ctx.Err()
+		return SubAgentResult{Text: ""}, ctx.Err()
 	}
 
-	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 
@@ -623,13 +623,13 @@ func TestBackgroundJobs_CloseAndWaitReturnsTrueWhenJobsFinish(t *testing.T) {
 	m := newTestManager()
 
 	done := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
 		close(done)
-		return "", ctx.Err()
+		return SubAgentResult{Text: ""}, ctx.Err()
 	}
 
-	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "long", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 
@@ -662,14 +662,14 @@ func TestBackgroundJobs_CloseAndWaitTimesOut(t *testing.T) {
 	defer m.Close()
 
 	blocked := make(chan struct{})
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run SubAgentRun, prompt string, p SubAgentParams) (SubAgentResult, error) {
 		close(blocked)
 		// Ignores cancellation: a wedged sub-agent the bound exists for.
 		<-make(chan struct{})
-		return "", nil
+		return SubAgentResult{Text: ""}, nil
 	}
 
-	if _, err := m.Launch(context.Background(), runner, "worker", "wedged", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "wedged", "x", SubAgentParams{Role: "worker"}, 0, SubAgentWorld{}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 	<-blocked
@@ -700,13 +700,12 @@ func TestBackgroundJobs_SeedsWorldFromCallContext(t *testing.T) {
 	)
 
 	callWorld := SubAgentWorld{Resolved: "shared"}
-	ctx := WithSubAgentWorldPtr(context.Background(), &callWorld)
 
-	runner := func(ctx context.Context, prompt string, p SubAgentParams) (string, error) {
-		NotifySubAgentStart(ctx, "test-model")
-		return "done", nil
+	runner := func(_ context.Context, run SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+		run.NotifyStart("test-model")
+		return SubAgentResult{Text: "done"}, nil
 	}
-	if _, err := m.Launch(ctx, runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0); err != nil {
+	if _, err := m.Launch(context.Background(), runner, "worker", "task", "x", SubAgentParams{Role: "worker"}, 0, callWorld); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
 
@@ -738,8 +737,10 @@ func TestBackgroundJobs_CompletionWakeHook(t *testing.T) {
 		return true
 	})
 
-	runner := func(context.Context, string, SubAgentParams) (string, error) { return "the report", nil }
-	id, err := m.Launch(context.Background(), runner, "reviewer", "task", "x", SubAgentParams{}, 0)
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "the report"}, nil
+	}
+	id, err := m.Launch(context.Background(), runner, "reviewer", "task", "x", SubAgentParams{}, 0, SubAgentWorld{})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}

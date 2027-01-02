@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -84,14 +85,13 @@ func TestTaskRunner_CapturesInterventionsInTickOrder(t *testing.T) {
 		},
 	}
 
-	var got []tools.SubAgentIntervention
-	ctx := tools.WithSubAgentInterventions(context.Background(), &got)
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
 
-	result, err := runner(ctx, "do the work", tools.SubAgentParams{Role: "developer"})
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "do the work", tools.SubAgentParams{Role: "developer"})
 	if err != nil {
-		t.Fatalf("run: %v (result %q)", err, result)
+		t.Fatalf("run: %v (result %+v)", err, result)
 	}
+	got := result.Interventions
 	if provider.recordScope == "" {
 		t.Fatal("the fake supervisor found no registered scope: the bridge never came up")
 	}
@@ -127,12 +127,12 @@ func TestTaskRunner_DrainsInterventionLogAtSettle(t *testing.T) {
 		},
 	}
 
-	var got []tools.SubAgentIntervention
-	ctx := tools.WithSubAgentInterventions(context.Background(), &got)
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
-	if _, err := runner(ctx, "do the work", tools.SubAgentParams{Role: "developer"}); err != nil {
+	result, err := runner(context.Background(), jobs.SubAgentRun{}, "do the work", tools.SubAgentParams{Role: "developer"})
+	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
+	got := result.Interventions
 	if len(got) != 1 {
 		t.Fatalf("captured %d records, want the run's one", len(got))
 	}
@@ -160,7 +160,7 @@ func TestTaskRunner_WithoutAnInterventionSinkStillRuns(t *testing.T) {
 	}
 
 	runner := makeTaskRunner(startGateOpts(mgr, store, root.ID(), runs, provider, false), 0)
-	if _, err := runner(context.Background(), "do the work", tools.SubAgentParams{Role: "developer"}); err != nil {
+	if _, err := runner(context.Background(), jobs.SubAgentRun{}, "do the work", tools.SubAgentParams{Role: "developer"}); err != nil {
 		t.Fatalf("run without an intervention sink: %v", err)
 	}
 	// Without this the test is vacuous: a bridge that never came up records

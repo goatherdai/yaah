@@ -79,6 +79,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/toolcontract"
 )
 
@@ -690,6 +691,28 @@ func (r *Registry) Execute(ctx context.Context, name, args string) (string, erro
 	// concurrently, and a mount registering while this call runs must
 	// not wait on it (nor must a long bash call hold the registry).
 	return t.Execute(ctx, args)
+}
+
+// RunScopedTool is the optional interface a tool implements when it consumes the
+// caller's explicit sub-agent run contract (the delegate path). Registry's
+// ExecuteWithRun prefers ExecuteRun for such a tool and falls back to Execute
+// for every other tool, so the dispatch boundary has one seam.
+type RunScopedTool interface {
+	Tool
+	ExecuteRun(ctx context.Context, run jobs.SubAgentRun, args string) (string, error)
+}
+
+// ExecuteWithRun dispatches a tool call by name like Execute, handing a
+// run-scoped tool the caller's SubAgentRun through ExecuteRun. A tool that
+// does not implement RunScopedTool runs through Execute with the same context.
+func (r *Registry) ExecuteWithRun(ctx context.Context, name, args string, run jobs.SubAgentRun) (string, error) {
+	r.mu.RLock()
+	t := r.tools[name]
+	r.mu.RUnlock()
+	if rs, ok := t.(RunScopedTool); ok {
+		return rs.ExecuteRun(WithToolName(ctx, name), run, args)
+	}
+	return r.Execute(ctx, name, args)
 }
 
 // List returns all registered tool names.

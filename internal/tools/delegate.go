@@ -261,6 +261,17 @@ func (t *DelegateTool) selectWorkUnit(id string) (*dispatch.ManagedWorkUnit, err
 }
 
 func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error) {
+	return t.execute(ctx, jobs.SubAgentRun{}, args)
+}
+
+// ExecuteRun implements RunScopedTool: the caller's explicit sub-agent run
+// contract (approval bridge, model/world/usage reporting, heartbeat) travels
+// with the dispatch.
+func (t *DelegateTool) ExecuteRun(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
+	return t.execute(ctx, run, args)
+}
+
+func (t *DelegateTool) execute(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
 	// Strict keys: a typo such as "backgroud", "seed_form" or "max_turn"
 	// used to be ignored and silently change the dispatch (foreground
 	// instead of background, fresh instead of threaded, role default
@@ -477,6 +488,7 @@ func (t *DelegateTool) Execute(ctx context.Context, args string) (string, error)
 		Retained:                retained,
 		BackgroundJobs:          t.BackgroundJobs,
 		BackgroundContextSeeder: backgroundContextSeeder(runCtx, label, conflictLane, supervised),
+		Run:                     run,
 	})
 	if err != nil {
 		return "", err

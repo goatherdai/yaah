@@ -18,7 +18,6 @@ import (
 	kerneltrace "github.com/goatherdai/goatherd-kernel"
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/types"
@@ -274,10 +273,12 @@ func TestRetained_BasisSurvivesSealAndRestart(t *testing.T) {
 		t.Fatalf("read repo HEAD: %q %v", head, herr)
 	}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{types.UserMsg("go")})
-			return "done", nil
+			return SubAgentResult{
+				Text:       "done",
+				Transcript: []types.Message{types.UserMsg("go")},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -480,9 +481,9 @@ func TestRetained_SettleCarriesBasis(t *testing.T) {
 				t.Fatalf("read repo HEAD: %q %v", head, herr)
 			}
 			rt := RetainedRuntime{
-				Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+				Runner: func(ctx context.Context, _ SubAgentRun, prompt string, params SubAgentParams) (SubAgentResult, error) {
 					writeTestFile(t, params.Workdir, "work.txt", "work\n")
-					return "done", nil
+					return SubAgentResult{Text: "done"}, nil
 				},
 				RepoPath:     repo,
 				ScopeManager: fx.mgr,

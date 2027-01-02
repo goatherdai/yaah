@@ -193,7 +193,16 @@ type Loop struct {
 	// correlate its permission prompt with the call's later updates.
 	ApproveCallFn        func(ctx context.Context, callID, name, args string) bool `json:"-"`
 	ContinueAfterMaxIter func() bool                                               `json:"-"`
-	ConflictTracker      toolcontract.ConflictDetector
+	// Heartbeat, when set, is called at the top of each loop iteration and by
+	// the LLM client while a request is in flight, so a parent watchdog can
+	// detect a stuck child (the loop no longer reads a heartbeat channel out
+	// of the context). Nil leaves the loop silent.
+	Heartbeat func(ctx context.Context)
+	// SubAgentApprove, when set, is the session's approval bridge for
+	// permission requests a sub-agent raised with its caller. Nil is the deny
+	// posture.
+	SubAgentApprove jobs.SubAgentApproveFn
+	ConflictTracker toolcontract.ConflictDetector
 	// CtxMgr is the eagerly-assembled context manager (finding F2/F9). The
 	// constructor creates and configures it once; each Run rebinds its Broker
 	// to that Run's event generation (State stays &Loop.State).

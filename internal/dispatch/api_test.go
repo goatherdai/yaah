@@ -17,10 +17,10 @@ import (
 // completed result rather than a model-facing JSON frame.
 func TestRunSharedLaneReturnsTypedResult(t *testing.T) {
 	var gotRole, gotPrompt string
-	runner := func(ctx context.Context, prompt string, sp SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ SubAgentRun, prompt string, sp SubAgentParams) (SubAgentResult, error) {
 		gotRole = sp.Role
 		gotPrompt = prompt
-		return "the report", nil
+		return SubAgentResult{Text: "the report"}, nil
 	}
 
 	res, err := Run(context.Background(), DispatchRequest{
@@ -46,8 +46,8 @@ func TestRunSharedLaneReturnsTypedResult(t *testing.T) {
 // TestRunSharedLaneClassifiesStuck proves a stuck child is a typed status, not
 // a formatted result the executor would have to parse.
 func TestRunSharedLaneClassifiesStuck(t *testing.T) {
-	runner := func(context.Context, string, SubAgentParams) (string, error) {
-		return "partial output", jobs.ErrStuckChild
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "partial output"}, jobs.ErrStuckChild
 	}
 
 	res, err := Run(context.Background(), DispatchRequest{
@@ -72,9 +72,9 @@ func TestRunSharedLaneClassifiesStuck(t *testing.T) {
 func TestRunSharedLaneClassifiesParentTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	runner := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		<-ctx.Done()
-		return "partial output", ctx.Err()
+		return SubAgentResult{Text: "partial output"}, ctx.Err()
 	}
 
 	res, err := Run(ctx, DispatchRequest{
@@ -94,8 +94,8 @@ func TestRunSharedLaneClassifiesParentTimeout(t *testing.T) {
 // TestRunBackgroundRequiresManager keeps the core's guard explicit: a caller
 // that asks for background work without the job manager gets a clear error.
 func TestRunBackgroundRequiresManager(t *testing.T) {
-	runner := func(context.Context, string, SubAgentParams) (string, error) {
-		return "unused", nil
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{Text: "unused"}, nil
 	}
 	_, err := Run(context.Background(), DispatchRequest{
 		Lane:       LaneShared,
@@ -158,7 +158,7 @@ func TestBackgroundCompletionEnvelope_PlainJSONDoesNotBorrowStatus(t *testing.T)
 func TestStartRetainedRun_ProposalCarriesFullReport(t *testing.T) {
 	rt := newRetainedTestEnv(t, writingRunner(t, "out.txt"))
 	res, err := startRetainedRun(context.Background(), context.Background(), rt,
-		"do the work", SubAgentParams{Role: "worker"}, 0, 0, false)
+		"do the work", SubAgentParams{Role: "worker"}, 0, 0, false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("startRetainedRun: %v", err)
 	}

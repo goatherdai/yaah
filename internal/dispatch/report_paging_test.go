@@ -20,7 +20,6 @@ import (
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/reportpage"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -41,15 +40,17 @@ func bigReport(label string) string {
 func bigReportRuntime(t *testing.T, fx *sessionFixtures, repo, rootID, report string, out string) RetainedRuntime {
 	t.Helper()
 	return RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, out, "change\n")
 			// A continuation needs a captured conversation, so every body
 			// leaves one (yaah-okcl continue/fork preservation).
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-				types.SystemMsg("sys"),
-				types.UserMsg("do the work"),
-			})
-			return report, nil
+			return SubAgentResult{
+				Text: report,
+				Transcript: []types.Message{
+					types.SystemMsg("sys"),
+					types.UserMsg("do the work"),
+				},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -241,7 +242,7 @@ func TestRetained_ContinuedReportIsRetainedVerbatimAndPageable(t *testing.T) {
 
 	var calls int
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			report := first
 			if calls > 1 {
@@ -250,11 +251,13 @@ func TestRetained_ContinuedReportIsRetainedVerbatimAndPageable(t *testing.T) {
 			} else {
 				writeTestFile(t, params.Workdir, "one.txt", "first turn\n")
 			}
-			jobs.CaptureSubAgentTranscript(ctx, []types.Message{
-				types.SystemMsg("sys"),
-				types.UserMsg("do the work"),
-			})
-			return report, nil
+			return SubAgentResult{
+				Text: report,
+				Transcript: []types.Message{
+					types.SystemMsg("sys"),
+					types.UserMsg("do the work"),
+				},
+			}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -272,7 +275,7 @@ func TestRetained_ContinuedReportIsRetainedVerbatimAndPageable(t *testing.T) {
 		t.Fatalf("original status = %q, want proposal (%s)", orig.Status, orig.Error)
 	}
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", true)
+	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 3, "", true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("ContinueRetainedRun: %v", err)
 	}

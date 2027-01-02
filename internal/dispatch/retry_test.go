@@ -300,9 +300,9 @@ func TestRunRetriesReportLane(t *testing.T) {
 // even with the policy on: it mutates the host directly.
 func TestRunDoesNotRetrySharedLane(t *testing.T) {
 	calls := 0
-	runner := func(context.Context, string, SubAgentParams) (string, error) {
+	runner := func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 		calls++
-		return "", ErrStuckChild
+		return SubAgentResult{Text: ""}, ErrStuckChild
 	}
 	res, err := Run(context.Background(), DispatchRequest{
 		Lane:     LaneShared,

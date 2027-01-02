@@ -30,7 +30,7 @@ type fakeReviewRunner struct {
 	metaErr    error // returned by the meta-reviewer dispatch
 }
 
-func (f *fakeReviewRunner) run(_ context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+func (f *fakeReviewRunner) run(_ context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	// The five reviewer dispatches run concurrently; without this lock the
 	// recorded slices race (Robin r1 on #684).
 	f.mu.Lock()
@@ -39,17 +39,17 @@ func (f *fakeReviewRunner) run(_ context.Context, prompt string, params jobs.Sub
 	f.roles = append(f.roles, params.Role)
 	if params.Role == "meta-reviewer" {
 		if f.metaErr != nil {
-			return "", f.metaErr
+			return jobs.SubAgentResult{}, f.metaErr
 		}
-		return f.meta, nil
+		return jobs.SubAgentResult{Text: f.meta}, nil
 	}
 	if f.passErr != nil {
-		return "", f.passErr
+		return jobs.SubAgentResult{}, f.passErr
 	}
 	if f.passReport != "" {
-		return f.passReport, nil
+		return jobs.SubAgentResult{Text: f.passReport}, nil
 	}
-	return "## Review\n\nthe pass report\n\n```json\n{\"verdict\":\"pass\",\"findings\":[]}\n```\n", nil
+	return jobs.SubAgentResult{Text: "## Review\n\nthe pass report\n\n```json\n{\"verdict\":\"pass\",\"findings\":[]}\n```\n"}, nil
 }
 
 // promptForRole returns the prompt the dispatch for role received.
@@ -221,9 +221,9 @@ func TestReviewPanelTool_MissingFindingsFailsClosed(t *testing.T) {
 func TestReviewPanelTool_OversizedDiffRefuses(t *testing.T) {
 	calls := 0
 	tool := &ReviewPanelTool{
-		Runner: fakeReviewRunnerRun(func(context.Context, string, jobs.SubAgentParams) (string, error) {
+		Runner: fakeReviewRunnerRun(func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 			calls++
-			return "", nil
+			return jobs.SubAgentResult{}, nil
 		}),
 		Diff: func(id string) (string, []string, error) {
 			return strings.Repeat("x", 1<<20+1), nil, nil
@@ -238,7 +238,7 @@ func TestReviewPanelTool_OversizedDiffRefuses(t *testing.T) {
 	}
 }
 
-func fakeReviewRunnerRun(f func(context.Context, string, jobs.SubAgentParams) (string, error)) jobs.TaskRunner {
+func fakeReviewRunnerRun(f func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error)) jobs.TaskRunner {
 	return f
 }
 

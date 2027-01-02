@@ -116,8 +116,11 @@ func collapseLine(s string) string {
 //
 // runner and transcript are functions so the composition root can resolve them
 // lazily (the registry and the conversation both evolve after the loop is
-// built) and so the dispatch is testable without a live LLM.
-func dispatchConsolidation(ctx context.Context, kind string, runner func() tools.TaskRunner, transcript func() []types.Message) {
+// built) and so the dispatch is testable without a live LLM. run is the caller's
+// explicit run contract; only its approval bridge is contributed here, so a
+// consolidator role backed by an ACP agent still routes its permission
+// requests to the session's approval surface.
+func dispatchConsolidation(ctx context.Context, kind string, runner func() tools.TaskRunner, transcript func() []types.Message, run tools.SubAgentRun) {
 	if kind != consolidateKindMemory || runner == nil || transcript == nil {
 		return
 	}
@@ -135,13 +138,13 @@ func dispatchConsolidation(ctx context.Context, kind string, runner func() tools
 			slog.Debug("consolidate: no sub-agent runner available; skipping dispatch", "kind", kind)
 			return
 		}
-		out, err := r(ctx, consolidatePrompt(transcript()), tools.SubAgentParams{Role: consolidatorRole})
+		out, err := r(ctx, run, consolidatePrompt(transcript()), tools.SubAgentParams{Role: consolidatorRole})
 		if err != nil {
 			slog.Warn("consolidate: consolidator failed", "kind", kind, "err", err)
 			return
 		}
 		slog.Debug("consolidate: consolidator finished",
-			"kind", kind, "result", strings.TrimSpace(collapseLine(out)))
+			"kind", kind, "result", strings.TrimSpace(collapseLine(out.Text)))
 	}()
 }
 
@@ -176,6 +179,6 @@ func (s *AgentSession) ConsolidateFn() func(ctx context.Context, kind string) {
 			slog.Debug("consolidate: light sleep — skipping deep fork", "kind", kind, "deepEvery", gate.DeepEvery)
 			return
 		}
-		dispatchConsolidation(ctx, kind, func() tools.TaskRunner { return r }, s.History)
+		dispatchConsolidation(ctx, kind, func() tools.TaskRunner { return r }, s.History, tools.SubAgentRun{Approve: s.DispatchApproveFn()})
 	}
 }

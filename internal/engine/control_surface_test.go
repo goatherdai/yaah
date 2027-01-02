@@ -1,8 +1,8 @@
 package engine
 
 // control_surface_test.go — the session-side half of the control-plane bridge:
-// the sub-agent approval hook installer (subAgentApproveCtx) and the session
-// seam that reads its own approval state (DispatchApproveCtx). Both moved out
+// the sub-agent approval hook builder (subAgentApprove) and the session seam
+// that reads its own approval state (DispatchApproveFn). Both moved out
 // of cmd/yaah/control_driver_test.go when AgentSession moved into this package
 // (yaah-q5ve): the two helpers they pin are unexported here. The cmd-side
 // installer tests (installControlBridges) stay in cmd/yaah.
@@ -13,14 +13,13 @@ import (
 	"testing"
 
 	"github.com/goatherdai/yaah/internal/control"
-	"github.com/goatherdai/yaah/internal/jobs"
 )
 
-// TestSubAgentApproveCtx (yaah-mow8 PR B): only an ask session with an
-// attached call-id bridge installs the sub-agent approval hook. The hook
+// TestSubAgentApprove (yaah-mow8 PR B): only an ask session with an
+// attached call-id bridge builds the sub-agent approval hook. The hook
 // forwards the external agent's request with the reserved external-ask
 // call id and the args bounded to the abbreviation a yaah tool ask gets.
-func TestSubAgentApproveCtx(t *testing.T) {
+func TestSubAgentApprove(t *testing.T) {
 	apprCall := func(ctx context.Context, callID, name, args string) bool {
 		return callID == control.ExternalAgentAskCallID && name == "shell" && args != ""
 	}
@@ -36,8 +35,7 @@ func TestSubAgentApproveCtx(t *testing.T) {
 		{name: "no_bridge_installs_nothing", call: nil, mode: "ask"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := subAgentApproveCtx(context.Background(), tc.call, tc.mode)
-			fn := jobs.SubAgentApproveFrom(ctx)
+			fn := subAgentApprove(tc.call, tc.mode)
 			if tc.want && fn == nil {
 				t.Fatal("approval hook missing")
 			}
@@ -54,12 +52,12 @@ func TestSubAgentApproveCtx(t *testing.T) {
 	}
 	t.Run("args_are_bounded", func(t *testing.T) {
 		var gotArgs string
-		ctx := subAgentApproveCtx(context.Background(), func(_ context.Context, _, _, args string) bool {
+		fn := subAgentApprove(func(_ context.Context, _, _, args string) bool {
 			gotArgs = args
 			return true
 		}, "ask")
 		long := strings.Repeat("x", approvalAskArgsLimit+50)
-		if !jobs.SubAgentApproveFrom(ctx)(context.Background(), "shell", long) {
+		if !fn(context.Background(), "shell", long) {
 			t.Fatal("hook did not forward")
 		}
 		if len([]rune(gotArgs)) > approvalAskArgsLimit {
@@ -68,18 +66,18 @@ func TestSubAgentApproveCtx(t *testing.T) {
 	})
 }
 
-// TestDispatchApproveCtx (yaah-mow8, review finding: pin the runPrompt
-// wiring): the session-level seam installs the external-agent approval hook
+// TestDispatchApproveFn (yaah-mow8, review finding: pin the runPrompt
+// wiring): the session-level seam builds the external-agent approval hook
 // from the session's own state — present for an ask session with a call-id
 // bridge, absent for allow/deny postures and for a session with no bridge.
-func TestDispatchApproveCtx(t *testing.T) {
+func TestDispatchApproveFn(t *testing.T) {
 	newAskSession := func() *AgentSession {
 		s := NewAgentSession(Init{})
 		s.SetApproveCallFn(func(context.Context, string, string, string) bool { return true })
 		return s
 	}
 	t.Run("ask_with_bridge_installs", func(t *testing.T) {
-		if jobs.SubAgentApproveFrom(newAskSession().DispatchApproveCtx(context.Background())) == nil {
+		if newAskSession().DispatchApproveFn() == nil {
 			t.Fatal("hook missing for an ask session with an approval bridge")
 		}
 	})
@@ -89,15 +87,15 @@ func TestDispatchApproveCtx(t *testing.T) {
 			if err := s.SetApprovalMode(mode); err != nil {
 				t.Fatalf("SetApprovalMode(%q): %v", mode, err)
 			}
-			if jobs.SubAgentApproveFrom(s.DispatchApproveCtx(context.Background())) != nil {
-				t.Fatalf("hook installed for a %s session", mode)
+			if s.DispatchApproveFn() != nil {
+				t.Fatalf("hook built for a %s session", mode)
 			}
 		})
 	}
 	t.Run("no_bridge_installs_nothing", func(t *testing.T) {
 		s := NewAgentSession(Init{})
-		if jobs.SubAgentApproveFrom(s.DispatchApproveCtx(context.Background())) != nil {
-			t.Fatal("hook installed for a session without an approval bridge")
+		if s.DispatchApproveFn() != nil {
+			t.Fatal("hook built for a session without an approval bridge")
 		}
 	})
 }

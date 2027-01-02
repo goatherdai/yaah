@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/subagent"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -134,9 +135,9 @@ func TestNestedDelegateAllowedWithoutRequireReversible(t *testing.T) {
 	if !ok {
 		t.Fatalf("the registry's delegate tool is %T, want *tools.DelegateTool", reg.Get("delegate"))
 	}
-	nested.Runner = func(context.Context, string, tools.SubAgentParams) (string, error) {
+	nested.Runner = func(_ context.Context, _ jobs.SubAgentRun, _ string, _ tools.SubAgentParams) (jobs.SubAgentResult, error) {
 		ran = true
-		return "ok", nil
+		return jobs.SubAgentResult{Text: "ok"}, nil
 	}
 
 	if _, execErr := nested.Execute(context.Background(), `{"description":"d","prompt":"p","role":"counter"}`); execErr != nil {
@@ -175,7 +176,7 @@ func TestNewDelegateToolCarriesRequireReversible(t *testing.T) {
 	// The runner half: the same value must reach taskRunnerOpts, which the start
 	// gate consults. A dispatch on a pure-causal root owns no isolated sandbox,
 	// so it is refused — proving the value crossed into the runner.
-	_, err := tool.Runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget",
+	_, err := tool.Runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget",
 		tools.SubAgentParams{Role: "developer"})
 	if !errors.Is(err, ErrSupervisedNotReversible) {
 		t.Fatalf("runner verdict = %v, want ErrSupervisedNotReversible (did require_reversible reach the runner?)", err)

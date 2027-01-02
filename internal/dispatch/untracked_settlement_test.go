@@ -22,11 +22,11 @@ func TestRetained_DefaultLaneLeavesUntrackedParentFileAlone(t *testing.T) {
 	writeTestFile(t, repo, "parent-untracked.txt", "keep me\n")
 
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, _ string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			// The child writes only work.txt; it never touches the parent's
 			// untracked file.
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,

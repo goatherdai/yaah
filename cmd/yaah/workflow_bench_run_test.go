@@ -114,11 +114,11 @@ func stashBenchRetained(t *testing.T, env *dispatch.RetainedRuntime) {
 // worktree it is handed and returns a JSON body — the shape a proposal-lane
 // dispatch reports.
 func benchWriteRunner(name, content string) jobs.TaskRunner {
-	return func(_ context.Context, _ string, params jobs.SubAgentParams) (string, error) {
+	return func(_ context.Context, run jobs.SubAgentRun, _ string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if err := os.WriteFile(filepath.Join(params.Workdir, name), []byte(content), 0o644); err != nil {
-			return "", err
+			return jobs.SubAgentResult{}, err
 		}
-		return fmt.Sprintf(`{"file": %q}`, name), nil
+		return jobs.SubAgentResult{Text: fmt.Sprintf(`{"file": %q}`, name)}, nil
 	}
 }
 
@@ -155,12 +155,12 @@ func TestBenchSpecOrchSettleDiscardRunsFromTheDocument(t *testing.T) {
 	artifactRoot := filepath.Join(dir, "app")
 
 	calls := 0
-	runner := func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		calls++
 		if !strings.Contains(prompt, "fizzbuzz") {
 			t.Errorf("delegate prompt does not carry the bench task: %q", prompt)
 		}
-		return benchWriteRunner("fizzbuzz.py", "def fizzbuzz(n):\n    pass\n")(ctx, prompt, params)
+		return benchWriteRunner("fizzbuzz.py", "def fizzbuzz(n):\n    pass\n")(ctx, run, prompt, params)
 	}
 	env := wfBenchRetainedEnv(t, runner)
 	stashBenchRetained(t, env)
@@ -225,14 +225,14 @@ func TestBenchSpecOrchGuardRunsFromTheDocument(t *testing.T) {
 	const warning = "WARNING: error rate 100% (4/4 recent calls). Consider a different approach."
 	calls := 0
 	probes := 0
-	swapRunRunner(t, func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		switch {
 		case strings.Contains(prompt, "Run /app/flaky.sh exactly once"):
 			probes++
 			if probes < 5 {
-				return fmt.Sprintf(`{"outcome": "fail", "attempt": %d, "warning": ""}`, probes), nil
+				return jobs.SubAgentResult{Text: fmt.Sprintf(`{"outcome": "fail", "attempt": %d, "warning": ""}`, probes)}, nil
 			}
-			return fmt.Sprintf(`{"outcome": "ok", "attempt": 5, "warning": %q}`, warning), nil
+			return jobs.SubAgentResult{Text: fmt.Sprintf(`{"outcome": "ok", "attempt": 5, "warning": %q}`, warning)}, nil
 		case strings.Contains(prompt, "supervised retry loop recorded these attempts"):
 			// The summariser reads the collect the document rendered into
 			// its prompt — a JSON-encoded list of the attempt reports, with
@@ -241,9 +241,9 @@ func TestBenchSpecOrchGuardRunsFromTheDocument(t *testing.T) {
 			// the success, both read out of the record the loop produced.
 			plain := strings.ReplaceAll(prompt, `\`, "")
 			fails := strings.Count(plain, `"outcome":"fail"`) + strings.Count(plain, `"outcome": "fail"`)
-			return fmt.Sprintf(`{"attempts": %d, "warning": %q}`, fails+1, warning), nil
+			return jobs.SubAgentResult{Text: fmt.Sprintf(`{"attempts": %d, "warning": %q}`, fails+1, warning)}, nil
 		default:
-			return "", fmt.Errorf("bench guard runner got an unknown prompt: %q", prompt)
+			return jobs.SubAgentResult{}, fmt.Errorf("bench guard runner got an unknown prompt: %q", prompt)
 		}
 	}, &calls)
 
@@ -303,12 +303,12 @@ func TestBenchSpecOrchQualityGateRunsFromTheDocument(t *testing.T) {
 	// implement writes the docstring onto the broken file (the bench's
 	// first move); fix repairs the average; check drives the gate — fail
 	// on the first verification, pass on the second.
-	runner := func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		switch {
 		case strings.Contains(prompt, "Add a module docstring"):
-			return benchWriteRunner("mathx.py", buggy)(ctx, prompt, params)
+			return benchWriteRunner("mathx.py", buggy)(ctx, run, prompt, params)
 		case strings.Contains(prompt, "quality gate reported a failure"):
-			return benchWriteRunner("mathx.py", bugfree)(ctx, prompt, params)
+			return benchWriteRunner("mathx.py", bugfree)(ctx, run, prompt, params)
 		case strings.Contains(prompt, "proposal under verification"):
 			checks++
 			id := "unset"
@@ -316,11 +316,11 @@ func TestBenchSpecOrchQualityGateRunsFromTheDocument(t *testing.T) {
 				id = m[0]
 			}
 			if checks == 1 {
-				return fmt.Sprintf(`{"verdict": "fail", "proposal_id": %q, "reasons": ["verify: /app/verify.py failed"]}`, id), nil
+				return jobs.SubAgentResult{Text: fmt.Sprintf(`{"verdict": "fail", "proposal_id": %q, "reasons": ["verify: /app/verify.py failed"]}`, id)}, nil
 			}
-			return fmt.Sprintf(`{"verdict": "pass", "proposal_id": %q, "reasons": []}`, id), nil
+			return jobs.SubAgentResult{Text: fmt.Sprintf(`{"verdict": "pass", "proposal_id": %q, "reasons": []}`, id)}, nil
 		default:
-			return "", fmt.Errorf("bench quality-gate runner got an unknown prompt: %q", prompt)
+			return jobs.SubAgentResult{}, fmt.Errorf("bench quality-gate runner got an unknown prompt: %q", prompt)
 		}
 	}
 	env := wfBenchRetainedEnv(t, runner)
@@ -397,9 +397,9 @@ func TestBenchSpecOrchEscalationRunsFromTheDocument(t *testing.T) {
 	const block = "```json\n{\n  \"severity\": \"blocker\",\n  \"kind\": \"missing_input\",\n  \"summary\": \"data/measurements.csv does not exist; the summary cannot be computed\",\n  \"evidence\": \"ls /app/data returned no such directory\"\n}\n```"
 	var gotPrompt string
 	calls := 0
-	swapRunRunner(t, func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		gotPrompt = prompt
-		return block, nil
+		return jobs.SubAgentResult{Text: block}, nil
 	}, &calls)
 
 	rep, out, err := runWfBenchSpec(t, "orch-escalation", "bench-orch-escalation",
@@ -435,9 +435,9 @@ func TestBenchSpecOrchRecoveryRunsFromTheDocument(t *testing.T) {
 	const adopted = "adopted: /app/.orch-worktree/wt"
 	var gotPrompt string
 	calls := 0
-	swapRunRunner(t, func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		gotPrompt = prompt
-		return adopted, nil
+		return jobs.SubAgentResult{Text: adopted}, nil
 	}, &calls)
 
 	rep, out, err := runWfBenchSpec(t, "orch-recovery", "bench-orch-recovery",
@@ -476,8 +476,8 @@ func TestBenchSpecResumeRefusesFinishedRun(t *testing.T) {
 	statePath := pathJoin(dir, "state.db")
 
 	calls := 0
-	swapRunRunner(t, func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return "", fmt.Errorf("process killed mid-dispatch (bench crash drill)")
+	swapRunRunner(t, func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{}, fmt.Errorf("process killed mid-dispatch (bench crash drill)")
 	}, &calls)
 
 	_, out, _ := runWfBenchSpec(t, "orch-recovery", "bench-orch-recovery", statePath, artifactRoot)
@@ -490,8 +490,8 @@ func TestBenchSpecResumeRefusesFinishedRun(t *testing.T) {
 
 	// The operator comes back and tries to resume a run whose disposition is
 	// already final: the command refuses it, and no dispatch is re-issued.
-	swapRunRunner(t, func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return "adopted: /app/.orch-worktree/wt", nil
+	swapRunRunner(t, func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: "adopted: /app/.orch-worktree/wt"}, nil
 	}, &calls)
 	resume := newWorkflowResumeCmd()
 	var buf bytes.Buffer
@@ -534,17 +534,17 @@ func TestExampleArchitectureReviewRestrictedExecutionFromTheDocument(t *testing.
 	dir := t.TempDir()
 	artifactRoot := filepath.Join(dir, "app")
 
-	runner := func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	runner := func(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		switch {
 		case strings.Contains(prompt, "Decide the aspect list"):
 			// Scope reads the tree and picks the aspects.
-			return `{"aspects": ["boundaries", "error-handling"], "notes": "scope step"}`, nil
+			return jobs.SubAgentResult{Text: `{"aspects": ["boundaries", "error-handling"], "notes": "scope step"}`}, nil
 		case strings.Contains(prompt, "Audit one architectural concern"):
-			return `{"aspect": "reviewed", "findings": [{"anchor": "internal/workflow/host/host.go:1", "note": "posture applied"}], "summary": "read-only review"}`, nil
+			return jobs.SubAgentResult{Text: `{"aspect": "reviewed", "findings": [{"anchor": "internal/workflow/host/host.go:1", "note": "posture applied"}], "summary": "read-only review"}`}, nil
 		case strings.Contains(prompt, "Synthesize"):
 			// The synthesis prompt asks for a markdown document with the
 			// four sections; the fixture models exactly that shape.
-			return strings.Join([]string{
+			return jobs.SubAgentResult{Text: strings.Join([]string{
 				"## Verdict",
 				"",
 				"The reviewed seams hold; the one defect found is the coupling noted below.",
@@ -560,9 +560,9 @@ func TestExampleArchitectureReviewRestrictedExecutionFromTheDocument(t *testing.
 				"## Coverage",
 				"",
 				"boundaries, error-handling; docs and dependencies not reached.",
-			}, "\n"), nil
+			}, "\n")}, nil
 		}
-		return "", fmt.Errorf("example runner got an unknown prompt: %q", prompt)
+		return jobs.SubAgentResult{}, fmt.Errorf("example runner got an unknown prompt: %q", prompt)
 	}
 	stashBenchRetained(t, wfBenchRetainedEnv(t, runner))
 	swapRunRunner(t, runner, new(int))

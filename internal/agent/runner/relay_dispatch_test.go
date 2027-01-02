@@ -70,10 +70,11 @@ func relayDispatch(ctx context.Context, bus *coop.Bus, args string) ([]types.Mes
 		coop:         bus,
 	}
 	var got []types.Message
-	ctx = jobs.WithSubAgentTranscript(ctx, &got)
-	if _, err := makeTaskRunner(opts, 0)(ctx, "do the thing", tools.SubAgentParams{Role: "developer"}); err != nil {
+	res, err := makeTaskRunner(opts, 0)(ctx, jobs.SubAgentRun{}, "do the thing", tools.SubAgentParams{Role: "developer"})
+	if err != nil {
 		return nil, err
 	}
+	got = res.Transcript
 	return got, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -107,8 +108,8 @@ func TestTaskRunner_RedirectAdoptionRunsFreshLoopOnSameScope(t *testing.T) {
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(context.Background(), "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, rerr}
 	}()
 
 	// Wait for the dispatch to register its scope under the root.

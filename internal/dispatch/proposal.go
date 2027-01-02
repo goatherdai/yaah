@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/prompts"
 	"github.com/goatherdai/yaah/internal/reportpage"
 	"github.com/goatherdai/yaah/internal/subagent"
@@ -159,6 +160,17 @@ func (t *ProposalTool) selectProposalUnit(proposalID string) (*ManagedWorkUnit, 
 }
 
 func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error) {
+	return t.execute(ctx, jobs.SubAgentRun{}, args)
+}
+
+// ExecuteRun implements the tools.RunScopedTool seam: a proposal continue or
+// fork is a sub-agent dispatch of its own, so it carries the caller's run
+// contract (approval bridge, model/world/usage reporting).
+func (t *ProposalTool) ExecuteRun(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
+	return t.execute(ctx, run, args)
+}
+
+func (t *ProposalTool) execute(ctx context.Context, run jobs.SubAgentRun, args string) (string, error) {
 	var raw struct {
 		Action        string `json:"action"`
 		ProposalID    string `json:"proposal_id"`
@@ -435,7 +447,7 @@ func (t *ProposalTool) Execute(ctx context.Context, args string) (string, error)
 		if p != nil && p.failedSeal != nil {
 			consumeOriginal = true
 		}
-		return ContinueRetainedRun(ctx, *runtime, raw.ProposalID, extraTurns, raw.Prompt, consumeOriginal)
+		return ContinueRetainedRun(ctx, *runtime, raw.ProposalID, extraTurns, raw.Prompt, consumeOriginal, run)
 	default:
 		return "", fmt.Errorf("proposal: unknown action %q (list, show, residue, select, apply, release, discard, continue, fork, recover)", raw.Action)
 	}

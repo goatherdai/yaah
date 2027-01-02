@@ -32,13 +32,13 @@ func TestDispatchConsolidation(t *testing.T) {
 		prompts := make(chan string, 1)
 		var gotErr atomic.Bool
 		runner := func() tools.TaskRunner {
-			return func(ctx context.Context, prompt string, p tools.SubAgentParams) (string, error) {
+			return func(ctx context.Context, _ tools.SubAgentRun, prompt string, p tools.SubAgentParams) (tools.SubAgentResult, error) {
 				if ctx.Err() != nil {
 					gotErr.Store(true)
 				}
 				prompts <- prompt
 				params <- p
-				return "1 memory", nil
+				return tools.SubAgentResult{Text: "1 memory"}, nil
 			}
 		}
 
@@ -46,7 +46,7 @@ func TestDispatchConsolidation(t *testing.T) {
 		// cancelled, and the dispatch must survive it.
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		dispatchConsolidation(ctx, consolidateKindMemory, runner, consolidateTestTranscript)
+		dispatchConsolidation(ctx, consolidateKindMemory, runner, consolidateTestTranscript, tools.SubAgentRun{})
 
 		select {
 		case p := <-params:
@@ -77,12 +77,12 @@ func TestDispatchConsolidation(t *testing.T) {
 	t.Run("ignores other kinds", func(t *testing.T) {
 		var called atomic.Bool
 		runner := func() tools.TaskRunner {
-			return func(ctx context.Context, prompt string, p tools.SubAgentParams) (string, error) {
+			return func(ctx context.Context, _ tools.SubAgentRun, prompt string, p tools.SubAgentParams) (tools.SubAgentResult, error) {
 				called.Store(true)
-				return "", nil
+				return tools.SubAgentResult{Text: ""}, nil
 			}
 		}
-		dispatchConsolidation(context.Background(), "skills", runner, consolidateTestTranscript)
+		dispatchConsolidation(context.Background(), "skills", runner, consolidateTestTranscript, tools.SubAgentRun{})
 		time.Sleep(50 * time.Millisecond)
 		if called.Load() {
 			t.Fatal("dispatch ran for a kind it does not handle")
@@ -90,19 +90,19 @@ func TestDispatchConsolidation(t *testing.T) {
 	})
 
 	t.Run("no runner leaves the nudge inert", func(t *testing.T) {
-		dispatchConsolidation(context.Background(), consolidateKindMemory, nil, consolidateTestTranscript)
-		dispatchConsolidation(context.Background(), consolidateKindMemory, func() tools.TaskRunner { return nil }, consolidateTestTranscript)
+		dispatchConsolidation(context.Background(), consolidateKindMemory, nil, consolidateTestTranscript, tools.SubAgentRun{})
+		dispatchConsolidation(context.Background(), consolidateKindMemory, func() tools.TaskRunner { return nil }, consolidateTestTranscript, tools.SubAgentRun{})
 	})
 
 	t.Run("a panicking consolidator does not escape", func(t *testing.T) {
 		ran := make(chan struct{}, 1)
 		runner := func() tools.TaskRunner {
-			return func(ctx context.Context, prompt string, p tools.SubAgentParams) (string, error) {
+			return func(ctx context.Context, _ tools.SubAgentRun, prompt string, p tools.SubAgentParams) (tools.SubAgentResult, error) {
 				ran <- struct{}{}
 				panic("consolidator exploded")
 			}
 		}
-		dispatchConsolidation(context.Background(), consolidateKindMemory, runner, consolidateTestTranscript)
+		dispatchConsolidation(context.Background(), consolidateKindMemory, runner, consolidateTestTranscript, tools.SubAgentRun{})
 		select {
 		case <-ran:
 		case <-time.After(consolidateTestWait):
@@ -113,12 +113,12 @@ func TestDispatchConsolidation(t *testing.T) {
 	t.Run("a failing consolidator is swallowed", func(t *testing.T) {
 		ran := make(chan struct{}, 1)
 		runner := func() tools.TaskRunner {
-			return func(ctx context.Context, prompt string, p tools.SubAgentParams) (string, error) {
+			return func(ctx context.Context, _ tools.SubAgentRun, prompt string, p tools.SubAgentParams) (tools.SubAgentResult, error) {
 				ran <- struct{}{}
-				return "", context.DeadlineExceeded
+				return tools.SubAgentResult{Text: ""}, context.DeadlineExceeded
 			}
 		}
-		dispatchConsolidation(context.Background(), consolidateKindMemory, runner, consolidateTestTranscript)
+		dispatchConsolidation(context.Background(), consolidateKindMemory, runner, consolidateTestTranscript, tools.SubAgentRun{})
 		select {
 		case <-ran:
 		case <-time.After(consolidateTestWait):

@@ -53,21 +53,21 @@ func TestLive_DispatchContainerProposal(t *testing.T) {
 	}
 
 	fx, repo, rootID := newSessionFixtures(t)
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		ws := DispatchWorkspace(ctx)
 		if ws == nil {
-			return "", errors.New("dispatch workspace missing from context")
+			return SubAgentResult{}, errors.New("dispatch workspace missing from context")
 		}
 		if ws.Local() {
-			return "", errors.New("dispatch workspace must not be the host tree")
+			return SubAgentResult{}, errors.New("dispatch workspace must not be the host tree")
 		}
 		if params.Workdir != ws.WorkDir() {
-			return "", errors.New("sub-agent workdir differs from the dispatch workspace root")
+			return SubAgentResult{}, errors.New("sub-agent workdir differs from the dispatch workspace root")
 		}
 		if err := ws.WriteFile(ctx, "smoke.txt", []byte("hello from the container\n"), 0o644); err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
-		return "wrote smoke.txt", nil
+		return SubAgentResult{Text: "wrote smoke.txt"}, nil
 	}
 
 	rt := RetainedRuntime{
@@ -225,16 +225,16 @@ func TestLive_ContainerSessionSiblingReport(t *testing.T) {
 		t.Fatalf("seed session workspace: %v", err)
 	}
 
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		ws := DispatchWorkspace(ctx)
 		if ws == nil || ws.Local() {
-			return "", errors.New("a sibling dispatch must run in a container workspace")
+			return SubAgentResult{}, errors.New("a sibling dispatch must run in a container workspace")
 		}
 		data, err := ws.ReadFile(ctx, "session-seed.txt")
 		if err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
-		return string(data), nil
+		return SubAgentResult{Text: string(data)}, nil
 	}
 	rt := RetainedRuntime{
 		Runner:          run,
@@ -306,15 +306,15 @@ func TestLive_ContainerSessionProposal(t *testing.T) {
 		}
 	})
 
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		ws := DispatchWorkspace(ctx)
 		if ws == nil || ws.Local() {
-			return "", errors.New("a sibling proposal must run in a container workspace")
+			return SubAgentResult{}, errors.New("a sibling proposal must run in a container workspace")
 		}
 		if err := ws.WriteFile(ctx, "out.txt", []byte("settled in the session\n"), 0o644); err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
-		return "wrote out.txt", nil
+		return SubAgentResult{Text: "wrote out.txt"}, nil
 	}
 	rt := RetainedRuntime{
 		Runner:          run,
@@ -387,18 +387,18 @@ func TestLive_DispatchContainerShapedGrant(t *testing.T) {
 		},
 	}
 	fx, repo, rootID := newSessionFixtures(t)
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		ws := DispatchWorkspace(ctx)
 		if ws == nil {
-			return "", errors.New("dispatch workspace missing from context")
+			return SubAgentResult{}, errors.New("dispatch workspace missing from context")
 		}
 		if err := ws.WriteFile(ctx, "outside.txt", []byte("must not land\n"), 0o644); err == nil {
-			return "", errors.New("an outside write succeeded under a shaped workspace")
+			return SubAgentResult{}, errors.New("an outside write succeeded under a shaped workspace")
 		}
 		if err := ws.WriteFile(ctx, "src/inside.txt", []byte("granted\n"), 0o644); err != nil {
-			return "", err
+			return SubAgentResult{}, err
 		}
-		return "wrote only inside the grant", nil
+		return SubAgentResult{Text: "wrote only inside the grant"}, nil
 	}
 	rt := RetainedRuntime{
 		Runner:          run,

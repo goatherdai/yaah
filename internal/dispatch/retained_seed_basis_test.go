@@ -14,7 +14,6 @@ import (
 
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
-	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/recovery"
 	"github.com/goatherdai/yaah/internal/types"
 )
@@ -38,7 +37,7 @@ func TestRetained_ThreadedDeltaIgnoresHostDrift(t *testing.T) {
 				mustRunGit(t, repo, "commit", "-m", "sibling landed")
 			},
 			contend: func(t *testing.T, rt *RetainedRuntime, proposalID string) string {
-				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", true)
+				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", true, SubAgentRun{})
 				if err != nil {
 					t.Fatalf("continue: %v", err)
 				}
@@ -51,7 +50,7 @@ func TestRetained_ThreadedDeltaIgnoresHostDrift(t *testing.T) {
 				writeTestFile(t, repo, "sibling.txt", "sibling\n")
 			},
 			contend: func(t *testing.T, rt *RetainedRuntime, proposalID string) string {
-				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", true)
+				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", true, SubAgentRun{})
 				if err != nil {
 					t.Fatalf("continue: %v", err)
 				}
@@ -64,7 +63,7 @@ func TestRetained_ThreadedDeltaIgnoresHostDrift(t *testing.T) {
 				writeTestFile(t, repo, "sibling.txt", "sibling\n")
 			},
 			contend: func(t *testing.T, rt *RetainedRuntime, proposalID string) string {
-				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", false)
+				res, err := ContinueRetainedRun(context.Background(), *rt, proposalID, 2, "", false, SubAgentRun{})
 				if err != nil {
 					t.Fatalf("fork: %v", err)
 				}
@@ -94,15 +93,17 @@ func TestRetained_ThreadedDeltaIgnoresHostDrift(t *testing.T) {
 			fx, repo, rootID := newSessionFixtures(t)
 			var calls int
 			rt := RetainedRuntime{
-				Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+				Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 					calls++
 					if calls == 1 {
 						writeTestFile(t, params.Workdir, "p.txt", "parent work\n")
-						jobs.CaptureSubAgentTranscript(ctx, []types.Message{types.UserMsg("do the work")})
-						return "parent done", nil
+						return SubAgentResult{
+							Text:       "parent done",
+							Transcript: []types.Message{types.UserMsg("do the work")},
+						}, nil
 					}
 					writeTestFile(t, params.Workdir, "c.txt", "follow-up work\n")
-					return "follow-up done", nil
+					return SubAgentResult{Text: "follow-up done"}, nil
 				},
 				RepoPath:     repo,
 				ScopeManager: fx.mgr,
@@ -150,9 +151,9 @@ func TestRetained_ThreadedDeltaIgnoresHostDrift(t *testing.T) {
 func TestRetained_NoProposalSidecar(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			writeTestFile(t, params.Workdir, "work.txt", "work\n")
-			return "done", nil
+			return SubAgentResult{Text: "done"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -186,15 +187,17 @@ func TestRetained_ContinuationLineageAndReviewRecovery(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	var calls int
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, prompt string, params SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 			calls++
 			if calls == 1 {
 				writeTestFile(t, params.Workdir, "p.txt", "parent\n")
-				jobs.CaptureSubAgentTranscript(ctx, []types.Message{types.UserMsg("go")})
-				return "parent", nil
+				return SubAgentResult{
+					Text:       "parent",
+					Transcript: []types.Message{types.UserMsg("go")},
+				}, nil
 			}
 			writeTestFile(t, params.Workdir, "c.txt", "child\n")
-			return "child", nil
+			return SubAgentResult{Text: "child"}, nil
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -214,7 +217,7 @@ func TestRetained_ContinuationLineageAndReviewRecovery(t *testing.T) {
 		t.Fatalf("original proposal: %v", err)
 	}
 
-	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", true)
+	res2, err := ContinueRetainedRun(context.Background(), rt, orig.ProposalID, 2, "", true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("continue: %v", err)
 	}

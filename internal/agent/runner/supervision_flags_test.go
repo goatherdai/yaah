@@ -10,6 +10,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -53,7 +54,7 @@ func TestTaskRunner_RegistersRedirectableRunWithFeature(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rerr := runner(context.Background(), "fix the   flaky\nwidget", tools.SubAgentParams{Role: "developer"})
+		_, rerr := runner(context.Background(), jobs.SubAgentRun{}, "fix the   flaky\nwidget", tools.SubAgentParams{Role: "developer"})
 		done <- rerr
 	}()
 
@@ -130,7 +131,7 @@ func TestTaskRunner_ReversibleOnIsolatedSandboxAfterCapture(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rerr := runner(context.Background(), "fix the widget", tools.SubAgentParams{Role: "developer"})
+		_, rerr := runner(context.Background(), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 		done <- rerr
 	}()
 
@@ -215,7 +216,7 @@ func TestTaskRunner_NotReversibleOnSharedSandbox(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rerr := runner(context.Background(), "fix the widget", tools.SubAgentParams{Role: "developer"})
+		_, rerr := runner(context.Background(), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 		done <- rerr
 	}()
 
@@ -302,7 +303,7 @@ func TestTaskRunner_NotReversibleWithoutSandbox(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rerr := runner(context.Background(), "fix the widget", tools.SubAgentParams{Role: "developer"})
+		_, rerr := runner(context.Background(), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 		done <- rerr
 	}()
 
@@ -395,7 +396,7 @@ func TestTaskRunner_InFlightObserverFeedsScopeTable(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rerr := runner(context.Background(), "pause briefly", tools.SubAgentParams{Role: "developer"})
+		_, rerr := runner(context.Background(), jobs.SubAgentRun{}, "pause briefly", tools.SubAgentParams{Role: "developer"})
 		done <- rerr
 	}()
 

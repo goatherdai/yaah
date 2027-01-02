@@ -123,8 +123,8 @@ func revertHandoff(t *testing.T, mgr *goatherd.ScopeManager, store *kerneltrace.
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(context.Background(), "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, rerr}
 	}()
 
 	// Wait for the dispatch to register its scope under the root.
@@ -639,8 +639,8 @@ func TestTaskRunner_SecondRevertRollsBackOnALiveContext(t *testing.T) {
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(context.Background(), "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, rerr}
 	}()
 
 	// Wait for the dispatch to register, then for run 1's wedge.
@@ -815,17 +815,17 @@ func TestTaskRunner_HaltDuringRevertRollbackWinsAtRegistration(t *testing.T) {
 	}
 	runner := makeTaskRunner(opts, 0)
 
-	var stop jobs.SubAgentStop
-	ctx := jobs.WithSubAgentStop(context.Background(), &stop)
+	ctx := context.Background()
 
 	type runResult struct {
 		result string
+		stop   jobs.SubAgentStop
 		err    error
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(ctx, "original task", tools.SubAgentParams{Role: "developer"})
-		done <- runResult{result, rerr}
+		result, rerr := runner(ctx, jobs.SubAgentRun{}, "original task", tools.SubAgentParams{Role: "developer"})
+		done <- runResult{result.Text, result.Stop, rerr}
 	}()
 
 	var scopeID string
@@ -861,6 +861,7 @@ func TestTaskRunner_HaltDuringRevertRollbackWinsAtRegistration(t *testing.T) {
 		t.Fatalf("CancelGeneration: %v", err)
 	}
 
+	var haltedBySupervisor bool
 	select {
 	case res := <-done:
 		if res.err == nil || !strings.Contains(res.err.Error(), "halted by supervisor") {
@@ -869,6 +870,7 @@ func TestTaskRunner_HaltDuringRevertRollbackWinsAtRegistration(t *testing.T) {
 		if res.result != "" {
 			t.Errorf("dispatch result = %q, want empty — the cancelled run's report must not surface as completion", res.result)
 		}
+		haltedBySupervisor = res.stop.HaltedBySupervisor
 	case <-time.After(10 * time.Second):
 		t.Fatal("the halted dispatch never returned")
 	}
@@ -883,7 +885,7 @@ func TestTaskRunner_HaltDuringRevertRollbackWinsAtRegistration(t *testing.T) {
 		t.Errorf("the successor probed the workspace (%q) — no successor may run", provider.fileStateAtRun2)
 	}
 	// The stop fact reports the halt, re-captured by lateHalt.
-	if !stop.HaltedBySupervisor {
+	if !haltedBySupervisor {
 		t.Error("stop fact HaltedBySupervisor = false, want the re-captured deliberate halt")
 	}
 	// The rollback completed before the halt won: the workspace keeps

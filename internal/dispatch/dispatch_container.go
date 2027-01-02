@@ -257,8 +257,9 @@ func runDispatchContainer(
 	res subagent.WorldResolution,
 	authority dispatchAuthority,
 	sandbox *substrate.SessionSandbox,
+	run jobs.SubAgentRun,
 ) (out retainedRunResult, runErr error) {
-	recordDispatchWorld(ctx, res)
+	recordDispatchWorld(run, res)
 	id := fmt.Sprintf("proposal:%d:%d", time.Now().UnixNano(), proposalSeq.Add(1))
 	rt.BeginDispatchScope(id)
 	scope, err := rt.ScopeManager.Fork(rt.RootScopeID, id, nil)
@@ -303,15 +304,10 @@ func runDispatchContainer(
 	}
 	runCtx = substrate.WithDispatchWorkspace(runCtx, sandbox.Workspace())
 	// The container is another world for the same child; its guard refusals
-	// must reach the envelope just as the worktree lane's do (yaah-938), and so
-	// must the supervisor's interventions on it (yaah-vaxv).
-	var denials []jobs.SubAgentDenial
-	var interventions []jobs.SubAgentIntervention
-	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
-
-	report, err := rt.Runner(runCtx, prompt, sp)
-	return retainedRunResult{Report: report, Warnings: append(denialWarnings(denials), interventionWarnings(interventions)...)}, err
+	// and the supervisor's interventions on it ride the returned result
+	// (yaah-938, yaah-vaxv).
+	subRes, err := rt.Runner(runCtx, run, prompt, sp)
+	return retainedRunResult{Report: subRes.Text, Warnings: append(denialWarnings(subRes.Denials), interventionWarnings(subRes.Interventions)...)}, err
 }
 
 // runDispatchContainerProposal runs one proposal dispatch inside its own
@@ -335,8 +331,9 @@ func runDispatchContainerProposal(
 	sandbox *substrate.SessionSandbox,
 	basisState kerneltrace.WorkspaceState,
 	basisDigest string,
+	run jobs.SubAgentRun,
 ) (out retainedRunResult, runErr error) {
-	recordDispatchWorld(ctx, res)
+	recordDispatchWorld(run, res)
 	target := "host"
 	var session *substrate.SessionSandbox
 	if rt.DispatchWorlds != nil && rt.DispatchWorlds.SessionSandbox != nil {
@@ -385,17 +382,14 @@ func runDispatchContainerProposal(
 		runCtx, cancel = context.WithTimeout(ctx, timeout)
 	}
 	runCtx = substrate.WithDispatchWorkspace(runCtx, sandbox.Workspace())
-	var denials []jobs.SubAgentDenial
-	var interventions []jobs.SubAgentIntervention
-	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
-	result, bodyErr := rt.Runner(runCtx, prompt, sp)
+	subRes, bodyErr := rt.Runner(runCtx, run, prompt, sp)
 	// The same funnel the worktree lane uses: the refusals this body recorded
 	// and the interventions made on it keep the scalar `warning` in step with
 	// the list, instead of appending past it (yaah-witj increment A review).
 	// The degraded-world and basis caveats were already stamped at construction,
 	// so a reader of either channel sees the same ordered set.
-	addRunWarnings(&env, denials, interventions)
+	addRunWarnings(&env, subRes.Denials, subRes.Interventions)
+	result := subRes.Text
 	runErrState := runCtx.Err()
 	parentErr := ctx.Err()
 	if cancel != nil {

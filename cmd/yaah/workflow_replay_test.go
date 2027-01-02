@@ -59,9 +59,9 @@ func recordedRunJSON(t *testing.T) (workflowRunReport, string, string) {
 	state := filepath.Join(t.TempDir(), "state.db")
 
 	var calls int
-	swapRunRunner(t, func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		calls++
-		return resultOf(calls), nil
+		return jobs.SubAgentResult{Text: resultOf(calls)}, nil
 	}, nil)
 	out, err := runWfRun(t, "--run-id", "chain-recorded", "--state", state, "--json", spec)
 	if err != nil {
@@ -95,9 +95,9 @@ func TestWorkflowReplayReproducesTheRunWithZeroRunnerCalls(t *testing.T) {
 	// The replay composes no runner at all; the seam's counter proves none
 	// was invoked even if composition reached for one.
 	var replayCalls int
-	swapRunRunner(t, func(_ context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		replayCalls++
-		return "MODEL CALL — a replay must not reach a model", nil
+		return jobs.SubAgentResult{Text: "MODEL CALL — a replay must not reach a model"}, nil
 	}, nil)
 	out, err := runWfRun(t, "--replay", "chain-recorded", "--state", state, "--json", spec)
 	if err != nil {
@@ -153,9 +153,9 @@ func TestWorkflowReplayDoesNotMutateTheOriginalRun(t *testing.T) {
 	st.Close()
 
 	runnerCalls := 0
-	swapRunRunner(t, func(_ context.Context, _ string, _ jobs.SubAgentParams) (string, error) {
+	swapRunRunner(t, func(_ context.Context, run jobs.SubAgentRun, _ string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		runnerCalls++
-		return "never", nil
+		return jobs.SubAgentResult{Text: "never"}, nil
 	}, nil)
 	if out, err := runWfRun(t, "--replay", "chain-recorded", "--state", state, spec); err != nil {
 		t.Fatalf("replay run: %v\noutput:\n%s", err, out)

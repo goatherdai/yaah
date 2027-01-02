@@ -10,6 +10,7 @@ import (
 	goatherd "github.com/goatherdai/goatherd-runtime"
 
 	"github.com/goatherdai/yaah/internal/config"
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/tools"
 	"github.com/goatherdai/yaah/internal/types"
@@ -62,12 +63,12 @@ func TestTaskRunner_HaltBridgeCancelsTheRun(t *testing.T) {
 	runner := makeTaskRunner(opts, 0)
 
 	type runResult struct {
-		result string
+		result jobs.SubAgentResult
 		err    error
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		result, rerr := runner(context.Background(), "do the thing", tools.SubAgentParams{Role: "developer"})
+		result, rerr := runner(context.Background(), jobs.SubAgentRun{}, "do the thing", tools.SubAgentParams{Role: "developer"})
 		done <- runResult{result, rerr}
 	}()
 

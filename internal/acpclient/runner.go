@@ -172,29 +172,31 @@ func (r *Runner) connectChild(ctx context.Context, c acp.Client, cwd string) (*c
 	return &connection{conn: conn, close: closeFn, stderr: stderr.String}, nil
 }
 
-// classifyCtxStop records the run's stop classification when an error
+// classifyCtxStop reports the run's stop classification when an error
 // ends the turn, whatever stage it failed at: a deadline is the run
 // budget's timeout — retainedStopReason checks HaltedBySupervisor first,
 // so leave that clear here — and any other cancellation is a supervisor
-// halt. A stage failure with a live context records nothing: the
+// halt. A stage failure with a live context reports nothing: the
 // envelope classifies how a started run ended, not why it never started.
-func classifyCtxStop(ctx context.Context, err error) {
+func classifyCtxStop(ctx context.Context, err error) jobs.SubAgentStop {
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
-		jobs.CaptureSubAgentStop(ctx, jobs.SubAgentStop{FinishReason: "timeout"})
+		return jobs.SubAgentStop{FinishReason: "timeout"}
 	case ctx.Err() != nil:
-		jobs.CaptureSubAgentStop(ctx, jobs.SubAgentStop{HaltedBySupervisor: true, FinishReason: "cancelled"})
+		return jobs.SubAgentStop{HaltedBySupervisor: true, FinishReason: "cancelled"}
 	}
+	return jobs.SubAgentStop{}
 }
 
-// Run drives one prompt turn in the external agent and returns its final text.
-func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+// Run drives one prompt turn in the external agent and returns its final
+// text plus the typed run result.
+func (r *Runner) Run(ctx context.Context, run jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	if err := r.Manifest.Validate(); err != nil {
-		return "", err
+		return jobs.SubAgentResult{}, err
 	}
 	cwd, err := r.cwd(params)
 	if err != nil {
-		return "", err
+		return jobs.SubAgentResult{}, err
 	}
 	if params.TimeoutSeconds > 0 {
 		var cancel context.CancelFunc
@@ -205,7 +207,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	collector := &collector{
 		autoApprove:       r.AutoApprove,
 		permitAllowAlways: r.PermitAllowAlways,
-		approve:           jobs.SubAgentApproveFrom(ctx),
+		approve:           run.Approve,
 		approveCtx:        ctx,
 	}
 	var conn *connection
@@ -215,8 +217,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		conn, err = r.connectChild(ctx, collector, cwd)
 	}
 	if err != nil {
-		classifyCtxStop(ctx, err)
-		return "", err
+		return jobs.SubAgentResult{Stop: classifyCtxStop(ctx, err)}, err
 	}
 	defer conn.close()
 
@@ -232,8 +233,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		},
 	})
 	if err != nil {
-		classifyCtxStop(ctx, err)
-		return "", stageErr("initialize", err, conn.stderr)
+		return jobs.SubAgentResult{Stop: classifyCtxStop(ctx, err)}, stageErr("initialize", err, conn.stderr)
 	}
 
 	turnPrompt := prompt
@@ -251,8 +251,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 
 	session, err := conn.conn.NewSession(ctx, req)
 	if err != nil {
-		classifyCtxStop(ctx, err)
-		return "", stageErr("session/new", err, conn.stderr)
+		return jobs.SubAgentResult{Stop: classifyCtxStop(ctx, err)}, stageErr("session/new", err, conn.stderr)
 	}
 
 	model := params.Model
@@ -262,14 +261,14 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	if model == "" {
 		model = r.Manifest.Command
 	}
-	jobs.WriteSubAgentModel(ctx, model)
-	jobs.NotifySubAgentStart(ctx, model)
+	run.ReportModel(model)
+	run.NotifyStart(model)
 
 	// The stuck-child watchdog arms on "ready" and expects periodic beats.
 	// The in-process loop beats once per iteration; a single long ACP turn
 	// has no iterations, so beat on a timer until the turn ends.
-	jobs.NotifySubAgentReady(ctx)
-	jobs.SendHeartbeat(ctx)
+	run.NotifyReady()
+	run.Beat()
 	stopHeartbeat := make(chan struct{})
 	defer close(stopHeartbeat)
 	interval := r.heartbeatInterval
@@ -286,7 +285,7 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				jobs.SendHeartbeat(ctx)
+				run.Beat()
 			}
 		}
 	}()
@@ -296,13 +295,11 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		Prompt:    []acp.ContentBlock{acp.TextBlock(turnPrompt)},
 	})
 	if err != nil {
-		classifyCtxStop(ctx, err)
-		return "", stageErr("session/prompt", err, conn.stderr)
+		return jobs.SubAgentResult{Stop: classifyCtxStop(ctx, err)}, stageErr("session/prompt", err, conn.stderr)
 	}
 
 	h := collector.result()
-	jobs.AddSubAgentUsage(ctx, tokensFromUsage(h.usage))
-	jobs.CaptureSubAgentDenials(ctx, h.denials)
+	run.AddUsage(tokensFromUsage(h.usage))
 	// The transcript capture is the auditable projection of the external
 	// run (yaah-qmvi): the prompt, one tool row per observed call with
 	// its content, and the final answer with the streamed thinking — so
@@ -326,7 +323,6 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 		assistant.ReasoningContent = h.thinking
 	}
 	transcript = append(transcript, assistant)
-	jobs.CaptureSubAgentTranscript(ctx, transcript)
 	stop := jobs.SubAgentStop{FinishReason: string(resp.StopReason)}
 	switch string(resp.StopReason) {
 	case "cancelled":
@@ -334,7 +330,6 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	case "max_turn_requests":
 		stop.TurnBudgetExhausted = true
 	}
-	jobs.CaptureSubAgentStop(ctx, stop)
 
 	if span := trace.SpanFromContext(ctx); span.IsRecording() {
 		attrs := []attribute.KeyValue{
@@ -373,7 +368,12 @@ func (r *Runner) Run(ctx context.Context, prompt string, params jobs.SubAgentPar
 	if params.OutputLimit > 0 && len(text) > params.OutputLimit {
 		text = truncateUTF8Bytes(text, params.OutputLimit) + "\n...[truncated by acpclient]..."
 	}
-	return text, nil
+	return jobs.SubAgentResult{
+		Text:       text,
+		Transcript: transcript,
+		Stop:       stop,
+		Denials:    h.denials,
+	}, nil
 }
 
 // factsByteBudget bounds the run facts appendix: the per-tool rows are

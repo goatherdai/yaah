@@ -81,10 +81,10 @@ func TestSupervisedDispatchPrecedence(t *testing.T) {
 			}
 			// The marker the runner sees is the resolved posture, whatever the
 			// lane path does with it.
-			tt.Runner = func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+			tt.Runner = func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 				m := SupervisedDispatch(ctx)
 				marker = &m
-				return "ok", nil
+				return SubAgentResult{Text: "ok"}, nil
 			}
 
 			args := `{"description":"d","prompt":"p","role":"counter"}`
@@ -136,8 +136,10 @@ func TestSupervisedDispatchPrecedence(t *testing.T) {
 // to be told the reachable one.
 func TestRequireReversibleOptOutRefusalIsActionable(t *testing.T) {
 	tt := &DelegateTool{
-		RoleNames:         []string{"counter"},
-		Runner:            func(context.Context, string, SubAgentParams) (string, error) { return "ok", nil },
+		RoleNames: []string{"counter"},
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "ok"}, nil
+		},
 		Supervised:        true,
 		RequireReversible: true,
 	}
@@ -157,8 +159,10 @@ func TestRequireReversibleOptOutRefusalIsActionable(t *testing.T) {
 // alternative.
 func TestNestedRefusalExplainsWhy(t *testing.T) {
 	tt := &DelegateTool{
-		RoleNames:         []string{"counter"},
-		Runner:            func(context.Context, string, SubAgentParams) (string, error) { return "ok", nil },
+		RoleNames: []string{"counter"},
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "ok"}, nil
+		},
 		Supervised:        true,
 		RequireReversible: true,
 		Nested:            true,

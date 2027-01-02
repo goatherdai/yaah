@@ -118,6 +118,7 @@ func startRetainedRun(
 	timeout time.Duration,
 	remaining time.Duration,
 	report bool,
+	run SubAgentRun,
 ) (out retainedRunResult, err error) {
 	// stage records how far the start got before it failed, so a failed attempt
 	// is classified by what it actually did rather than by the shape of its
@@ -136,14 +137,14 @@ func startRetainedRun(
 	}
 	mgr := rt.ScopeManager
 
-	worldRes, containerSession, res, werr, handled := resolveRetainedWorld(ctx, base, rt, prompt, subParams, remaining, report)
+	worldRes, containerSession, res, werr, handled := resolveRetainedWorld(ctx, base, rt, prompt, subParams, remaining, report, run)
 	if handled {
 		return res, werr
 	}
 	if refusalErr := verbLaneRefusal(subParams, worldRes, report, rt.RoleRegistry); refusalErr != nil {
 		return retainedRunResult{Stage: RetainedStageRefused}, refusalErr
 	}
-	worldRes, res, rerr, handled := runRetainedContainerLane(ctx, base, rt, parent, prompt, subParams, timeout, remaining, report, worldRes, containerSession, &stage)
+	worldRes, res, rerr, handled := runRetainedContainerLane(ctx, base, rt, parent, prompt, subParams, timeout, remaining, report, worldRes, containerSession, &stage, run)
 	if handled {
 		return res, rerr
 	}
@@ -201,7 +202,7 @@ func startRetainedRun(
 		// fallback was declined — a refusal the caller can act on, where a
 		// silent different tree is one it cannot even see.
 		if subParams.BaseRef == "" && report && sessionContainerFallbackAllowed(rt, subParams.Role) {
-			return sessionContainerFallback(base, rt, prompt, subParams, remaining, worldRes.Requested, provErr.Error())
+			return sessionContainerFallback(base, rt, prompt, subParams, remaining, worldRes.Requested, provErr.Error(), run)
 		}
 		// Nothing ran and nothing was sealed: report, register nothing. The
 		// world was never provisioned, so this is the one retryable failure the
@@ -218,7 +219,6 @@ func startRetainedRun(
 	// the same durable treatment: the envelope's warning is ephemeral, the fact
 	// outlives it (yaah-witj increment A).
 	recordBasisDivergenceFact(ctx, mgr, scopeID, basisDivergenceFact)
-
 	sp := subParams
 	sp.Workdir = wt
 	sp.SeedMessages = seedMessages
@@ -242,21 +242,10 @@ func startRetainedRun(
 	// Capture the sub-agent's final conversation so a continuation can resume
 	// from its context instead of restarting cold, and the confinement it ran
 	// under so sealRetainedProposal cites the jail this body actually had.
-	var transcript []types.Message
-	var stop jobs.SubAgentStop
-	var confinement jobs.SubAgentConfinement
-	// The supervisor-guard refusals this body recorded (yaah-938), carried into
-	// the envelope's warnings below: the trace records them for an operator, but
-	// this envelope is what the orchestrator reads. The supervision
-	// interventions on this run ride the same channel (yaah-vaxv, design
-	// §4.10).
-	var denials []jobs.SubAgentDenial
-	var interventions []jobs.SubAgentIntervention
-	runCtx := jobs.WithSubAgentTranscript(ctx, &transcript)
-	runCtx = jobs.WithSubAgentStop(runCtx, &stop)
-	runCtx = jobs.WithSubAgentConfinement(runCtx, &confinement)
-	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
+	// The runner returns all of it on the typed result: the transcript, the
+	// stop outcome, the confinement, the guard refusals this body recorded
+	// (yaah-938) and the supervision interventions on it (yaah-vaxv).
+	runCtx := ctx
 	var cancel context.CancelFunc
 	if timeout > 0 {
 		runCtx, cancel = context.WithTimeout(runCtx, timeout)
@@ -266,13 +255,19 @@ func startRetainedRun(
 	// counting from here (yaah-95ri.2). The body is the stage from here on, so
 	// a failure inside it is never read as a preflight one.
 	stage = RetainedStageBody
-	NotifySubAgentReady(runCtx)
-	result, bodyErr := runRetainedBody(runCtx, rt, prompt, sp)
+	run.NotifyReady()
+	subRes, bodyErr := runRetainedBody(runCtx, rt, prompt, sp, run)
 	runErr := runCtx.Err()
 	parentErr := ctx.Err()
 	if cancel != nil {
 		cancel()
 	}
+	result := subRes.Text
+	transcript := subRes.Transcript
+	stop := subRes.Stop
+	confinement := subRes.Confinement
+	denials := subRes.Denials
+	interventions := subRes.Interventions
 	source := classifyRetainedBodyFailure(bodyErr, timeout, runErr, parentErr, budgetGoverns)
 	env.StopReason = retainedStopReason(&stop, bodyErr, source)
 	// The refusals this body recorded ride on the envelope the orchestrator
@@ -346,6 +341,7 @@ func resolveRetainedWorld(
 	subParams jobs.SubAgentParams,
 	remaining time.Duration,
 	report bool,
+	run SubAgentRun,
 ) (subagent.WorldResolution, bool, retainedRunResult, error, bool) {
 	requested := strings.TrimSpace(rt.World)
 	if rt.WorldForRole != nil {
@@ -381,12 +377,12 @@ func resolveRetainedWorld(
 			if subParams.BaseRef != "" {
 				return worldRes, containerSession, retainedRunResult{}, fmt.Errorf("delegate: base_ref %q cannot be honoured: no world is available to seed it in (the container world is unavailable and the session-container fallback would run this dispatch on the session's tree, not at the named ref); dispatch with a world that can be seeded, or omit base_ref: %w", subParams.BaseRef, werr), true
 			}
-			res, ferr := sessionContainerFallback(base, rt, prompt, subParams, remaining, requestedKind, werr.Error())
+			res, ferr := sessionContainerFallback(base, rt, prompt, subParams, remaining, requestedKind, werr.Error(), run)
 			return worldRes, containerSession, res, ferr, true
 		}
 		return worldRes, containerSession, retainedRunResult{}, fmt.Errorf("delegate: %w", werr), true
 	}
-	recordDispatchWorld(ctx, worldRes)
+	recordDispatchWorld(run, worldRes)
 	return worldRes, containerSession, retainedRunResult{}, nil, false
 }
 
@@ -463,6 +459,7 @@ func runRetainedContainerLane(
 	worldRes subagent.WorldResolution,
 	containerSession bool,
 	stage *RetainedFailureStage,
+	run SubAgentRun,
 ) (subagent.WorldResolution, retainedRunResult, error, bool) {
 	if worldRes.Resolved != subagent.WorldContainer {
 		return worldRes, retainedRunResult{}, nil, false
@@ -515,15 +512,15 @@ func runRetainedContainerLane(
 		// the stage from here on, so no container-lane failure after this
 		// point reads as a preflight one (yaah-dgkh review).
 		*stage = RetainedStageBody
-		NotifySubAgentReady(ctx)
+		run.NotifyReady()
 		if report {
-			res, rerr := runDispatchContainer(ctx, rt, parent, prompt, subParams, timeout, worldRes, authority, ss)
+			res, rerr := runDispatchContainer(ctx, rt, parent, prompt, subParams, timeout, worldRes, authority, ss, run)
 			return worldRes, res, rerr, true
 		}
 		if containerSession {
 			basis, basisDigest = seedBasis, seedDigest
 		}
-		res, rerr := runDispatchContainerProposal(ctx, rt, parent, prompt, subParams, timeout, worldRes, authority, ss, basis, basisDigest)
+		res, rerr := runDispatchContainerProposal(ctx, rt, parent, prompt, subParams, timeout, worldRes, authority, ss, basis, basisDigest, run)
 		return worldRes, res, rerr, true
 	}
 	// Preflight failed before any work exists: auto may step down to the
@@ -540,7 +537,7 @@ func runRetainedContainerLane(
 		if !sessionContainerFallbackAllowed(rt, subParams.Role) {
 			return worldRes, retainedRunResult{}, fmt.Errorf("delegate: sibling container unavailable, and the session container cannot preserve the dispatch authority: %w", perr), true
 		}
-		res, ferr := sessionContainerFallback(base, rt, prompt, subParams, remaining, worldRes.Requested, worldRes.Reason)
+		res, ferr := sessionContainerFallback(base, rt, prompt, subParams, remaining, worldRes.Requested, worldRes.Reason, run)
 		return worldRes, res, ferr, true
 	}
 	if worldRes.Resolved == subagent.WorldWorktree && !worktreeFallbackAllowed(rt, subParams.Role, report) {
@@ -548,7 +545,7 @@ func runRetainedContainerLane(
 	}
 	// The world changed (a preflight failure stepped auto down): the
 	// event must carry the world the dispatch actually runs in.
-	recordDispatchWorld(ctx, worldRes)
+	recordDispatchWorld(run, worldRes)
 	return worldRes, retainedRunResult{}, nil, false
 }
 
@@ -1200,7 +1197,7 @@ func withWorkspaceNotice(workdir, prompt string) string {
 // The continuation's world is a fresh clone seeded with Apply(sealed state) —
 // the same "fork = Create + Apply" recipe provisionRetainedBranch already uses
 // — so each proposal owns its own world and is cleaned up when it settles.
-func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, extraTurns int, prompt string, consumeOriginal bool) (string, error) {
+func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, extraTurns int, prompt string, consumeOriginal bool, run SubAgentRun) (string, error) {
 	if rt.Runner == nil {
 		return "", fmt.Errorf("delegate: sub-agent runner not configured")
 	}
@@ -1328,32 +1325,29 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 	parentDeadline, parentHasDeadline := ctx.Deadline()
 	budgetGoverns := p.timeout > 0 && (!parentHasDeadline || parentDeadline.After(budgetDeadline))
 
-	var transcript []types.Message
-	var stop jobs.SubAgentStop
-	// The confinement sink: the runner reports the jail this body actually ran
-	// under, and the seal below cites it.
-	var confinement jobs.SubAgentConfinement
-	// The continuation's own guard refusals (yaah-938), carried into the
-	// envelope below like the original run's, and the supervision interventions
-	// it was subject to (yaah-vaxv).
-	var denials []jobs.SubAgentDenial
-	var interventions []jobs.SubAgentIntervention
-	runCtx := jobs.WithSubAgentTranscript(ctx, &transcript)
-	runCtx = jobs.WithSubAgentStop(runCtx, &stop)
-	runCtx = jobs.WithSubAgentConfinement(runCtx, &confinement)
-	runCtx = jobs.WithSubAgentDenials(runCtx, &denials)
-	runCtx = jobs.WithSubAgentInterventions(runCtx, &interventions)
+	var runCtx context.Context
 	var cancel context.CancelFunc
+	runCtx = ctx
 	if p.timeout > 0 {
 		runCtx, cancel = context.WithTimeout(runCtx, p.timeout)
 	}
-	NotifySubAgentReady(runCtx)
-	result, bodyErr := runRetainedBody(runCtx, rt, prompt, sp)
+	run.NotifyReady()
+	subRes, bodyErr := runRetainedBody(runCtx, rt, prompt, sp, run)
 	runErr := runCtx.Err()
 	parentErr := ctx.Err()
 	if cancel != nil {
 		cancel()
 	}
+	// The runner returns the continuation's own guard refusals (yaah-938),
+	// its supervision interventions (yaah-vaxv), the transcript, the typed
+	// stop and the confinement this body actually ran under — carried into
+	// the envelope and the seal below like the original run's.
+	result := subRes.Text
+	transcript := subRes.Transcript
+	stop := subRes.Stop
+	confinement := subRes.Confinement
+	denials := subRes.Denials
+	interventions := subRes.Interventions
 	stopReason := retainedStopReason(&stop, bodyErr, classifyRetainedBodyFailure(bodyErr, p.timeout, runErr, parentErr, budgetGoverns))
 
 	ScrubConfinementScratch(wt)
@@ -1586,6 +1580,6 @@ func ContinueRetainedRun(ctx context.Context, rt RetainedRuntime, id string, ext
 
 // runRetainedBody invokes the sub-agent runner with its workdir set to the
 // worktree. The caller owns any dispatch timeout on ctx.
-func runRetainedBody(ctx context.Context, rt RetainedRuntime, prompt string, sp jobs.SubAgentParams) (string, error) {
-	return rt.Runner(ctx, prompt, sp)
+func runRetainedBody(ctx context.Context, rt RetainedRuntime, prompt string, sp jobs.SubAgentParams, run SubAgentRun) (jobs.SubAgentResult, error) {
+	return rt.Runner(ctx, run, prompt, sp)
 }

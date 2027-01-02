@@ -208,33 +208,31 @@ func TestRunnerRun(t *testing.T) {
 	r.SystemPrompt = "be brief"
 	var model string
 	var started bool
-	ctx := jobs.WithSubAgentModelPtr(context.Background(), &model)
-	ctx = jobs.WithSubAgentStartNotifier(ctx, func(string) { started = true })
-	var transcript []types.Message
-	ctx = jobs.WithSubAgentTranscript(ctx, &transcript)
-	var stop jobs.SubAgentStop
-	ctx = jobs.WithSubAgentStop(ctx, &stop)
 	var usage types.Usage
-	ctx = jobs.WithSubAgentUsage(ctx, &usage)
+	run := jobs.SubAgentRun{
+		ModelWriter:   func(m string) { model = m },
+		StartNotifier: func(string) { started = true },
+		Usage:         &usage,
+	}
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
 
-	got, err := r.Run(ctx, "hi", jobs.SubAgentParams{Role: "test"})
+	res, err := r.Run(context.Background(), run, "hi", jobs.SubAgentParams{Role: "test"})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !strings.HasPrefix(got, "PONG") {
-		t.Fatalf("text = %q, want PONG", got)
+	if !strings.HasPrefix(res.Text, "PONG") {
+		t.Fatalf("text = %q, want PONG", res.Text)
 	}
 	if !started || model != "fake" {
 		t.Fatalf("start notifier/model: started=%v model=%q", started, model)
 	}
-	if len(transcript) != 2 || transcript[0].Content != "hi" || transcript[1].Content != "PONG" {
-		t.Fatalf("transcript = %+v", transcript)
+	if len(res.Transcript) != 2 || res.Transcript[0].Content != "hi" || res.Transcript[1].Content != "PONG" {
+		t.Fatalf("transcript = %+v", res.Transcript)
 	}
-	if stop.FinishReason != "end_turn" {
-		t.Fatalf("stop = %+v", stop)
+	if res.Stop.FinishReason != "end_turn" {
+		t.Fatalf("stop = %+v", res.Stop)
 	}
 	if usage.PromptTokens != 10 || usage.CompletionTokens != 3 || usage.TotalTokens != 13 {
 		t.Fatalf("usage = %+v", usage)
@@ -251,7 +249,7 @@ func TestRunnerSystemPromptFallback(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	if _, err := r.Run(context.Background(), "body", jobs.SubAgentParams{}); err != nil {
+	if _, err := r.Run(context.Background(), jobs.SubAgentRun{}, "body", jobs.SubAgentParams{}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if agent.seenSystem != nil {
@@ -268,12 +266,12 @@ func TestRunnerPermissionAutoAnswer(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	got, err := r.Run(context.Background(), "go", jobs.SubAgentParams{})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !strings.HasPrefix(got, "allowed") {
-		t.Fatalf("text = %q", got)
+	if !strings.HasPrefix(res.Text, "allowed") {
+		t.Fatalf("text = %q", res.Text)
 	}
 	if !agent.permissionGranted {
 		t.Fatal("permission request was not auto-approved")
@@ -297,7 +295,7 @@ func TestRunnerAllowAlwaysRequiresOptIn(t *testing.T) {
 			r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 				return wire(t, agent, c), nil
 			}
-			if _, err := r.Run(context.Background(), "go", jobs.SubAgentParams{}); err != nil {
+			if _, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{}); err != nil {
 				t.Fatalf("Run: %v", err)
 			}
 			if agent.permissionSelected != tc.want {
@@ -314,20 +312,18 @@ func TestRunnerPermissionDenyPolicy(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var denials []jobs.SubAgentDenial
-	ctx := jobs.WithSubAgentDenials(context.Background(), &denials)
-	got, err := r.Run(ctx, "go", jobs.SubAgentParams{})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !strings.HasPrefix(got, "denied") {
-		t.Fatalf("text = %q", got)
+	if !strings.HasPrefix(res.Text, "denied") {
+		t.Fatalf("text = %q", res.Text)
 	}
 	if agent.permissionSelected != "reject" {
 		t.Fatalf("selected = %q, want reject", agent.permissionSelected)
 	}
-	if len(denials) != 1 || !strings.Contains(denials[0].Reason, "deny") {
-		t.Fatalf("denials = %+v", denials)
+	if len(res.Denials) != 1 || !strings.Contains(res.Denials[0].Reason, "deny") {
+		t.Fatalf("denials = %+v", res.Denials)
 	}
 }
 
@@ -341,12 +337,12 @@ func TestRunnerPermissionDeniedByDefault(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var denials []jobs.SubAgentDenial
-	ctx := jobs.WithSubAgentDenials(context.Background(), &denials)
-	got, err := r.Run(ctx, "go", jobs.SubAgentParams{})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	got := res.Text
+	denials := res.Denials
 	if !strings.HasPrefix(got, "denied") {
 		t.Fatalf("text = %q", got)
 	}
@@ -391,12 +387,11 @@ func TestRunnerPermissionApprovalBridge(t *testing.T) {
 				consulted = tool != "" && args == ""
 				return tc.approved
 			}
-			var denials []jobs.SubAgentDenial
-			ctx := jobs.WithSubAgentDenials(context.Background(), &denials)
-			ctx = jobs.WithSubAgentApprove(ctx, bridge)
-			if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+			res, err := r.Run(context.Background(), jobs.SubAgentRun{Approve: bridge}, "go", jobs.SubAgentParams{})
+			if err != nil {
 				t.Fatalf("Run: %v", err)
 			}
+			denials := res.Denials
 			if agent.permissionSelected != tc.wantSel {
 				t.Fatalf("selected = %q, want %q", agent.permissionSelected, tc.wantSel)
 			}
@@ -426,11 +421,11 @@ func TestRunnerPermissionAutoApproveSkipsBridge(t *testing.T) {
 		return wire(t, agent, c), nil
 	}
 	consulted := false
-	ctx := jobs.WithSubAgentApprove(context.Background(), func(context.Context, string, string) bool {
+	run := jobs.SubAgentRun{Approve: func(context.Context, string, string) bool {
 		consulted = true
 		return false
-	})
-	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+	}}
+	if _, err := r.Run(context.Background(), run, "go", jobs.SubAgentParams{}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if consulted {
@@ -453,11 +448,11 @@ func TestRunnerPermissionBridgeSeesToolCall(t *testing.T) {
 		return wire(t, agent, c), nil
 	}
 	var seenTool, seenArgs string
-	ctx := jobs.WithSubAgentApprove(context.Background(), func(_ context.Context, tool, args string) bool {
+	run := jobs.SubAgentRun{Approve: func(_ context.Context, tool, args string) bool {
 		seenTool, seenArgs = tool, args
 		return true
-	})
-	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+	}}
+	if _, err := r.Run(context.Background(), run, "go", jobs.SubAgentParams{}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if seenTool != "shell" || seenArgs != `{"command":"rm -rf /"}` {
@@ -471,13 +466,12 @@ func TestRunnerRefusalStopReason(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var stop jobs.SubAgentStop
-	ctx := jobs.WithSubAgentStop(context.Background(), &stop)
-	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{})
+	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if stop.FinishReason != "refusal" {
-		t.Fatalf("finish reason = %q", stop.FinishReason)
+	if res.Stop.FinishReason != "refusal" {
+		t.Fatalf("finish reason = %q", res.Stop.FinishReason)
 	}
 }
 
@@ -488,8 +482,8 @@ func TestRunnerUsageMetaAliases(t *testing.T) {
 		return wire(t, agent, c), nil
 	}
 	var usage types.Usage
-	ctx := jobs.WithSubAgentUsage(context.Background(), &usage)
-	if _, err := r.Run(ctx, "go", jobs.SubAgentParams{}); err != nil {
+	run := jobs.SubAgentRun{Usage: &usage}
+	if _, err := r.Run(context.Background(), run, "go", jobs.SubAgentParams{}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if usage.CachedPromptTokens != 7 || usage.TotalTokens != 99 {
@@ -506,11 +500,13 @@ func TestRunnerEmitsReadyAndHeartbeats(t *testing.T) {
 	}
 	hb := make(chan struct{}, 1)
 	ready := false
-	base := jobs.WithSubAgentHeartbeat(context.Background(), hb)
-	base = jobs.WithSubAgentReadyNotifier(base, func() { ready = true })
-	ctx, cancel := context.WithTimeout(base, 100*time.Millisecond)
+	run := jobs.SubAgentRun{
+		Heartbeat: hb,
+		Ready:     func() { ready = true },
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	if _, err := r.Run(ctx, "sleep", jobs.SubAgentParams{}); err == nil {
+	if _, err := r.Run(ctx, run, "sleep", jobs.SubAgentParams{}); err == nil {
 		t.Fatal("expected deadline error")
 	}
 	if !ready {
@@ -525,7 +521,7 @@ func TestRunnerEmitsReadyAndHeartbeats(t *testing.T) {
 
 func TestRunnerMissingBinaryFailsAtStart(t *testing.T) {
 	r := New(Manifest{Name: "missing", Command: "/definitely/not/a/real/acp-agent"})
-	if _, err := r.Run(context.Background(), "hi", jobs.SubAgentParams{}); err == nil || !strings.Contains(err.Error(), "start") {
+	if _, err := r.Run(context.Background(), jobs.SubAgentRun{}, "hi", jobs.SubAgentParams{}); err == nil || !strings.Contains(err.Error(), "start") {
 		t.Fatalf("expected a start error, got %v", err)
 	}
 }
@@ -536,15 +532,14 @@ func TestRunnerDeadlineIsNotASupervisorHalt(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var stop jobs.SubAgentStop
-	ctx := jobs.WithSubAgentStop(context.Background(), &stop)
-	deadline, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	deadline, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	if _, err := r.Run(deadline, "sleep", jobs.SubAgentParams{}); err == nil {
+	res, err := r.Run(deadline, jobs.SubAgentRun{}, "sleep", jobs.SubAgentParams{})
+	if err == nil {
 		t.Fatal("expected deadline error")
 	}
-	if stop.HaltedBySupervisor || stop.FinishReason != "timeout" {
-		t.Fatalf("stop = %+v, want timeout without supervisor halt", stop)
+	if res.Stop.HaltedBySupervisor || res.Stop.FinishReason != "timeout" {
+		t.Fatalf("stop = %+v, want timeout without supervisor halt", res.Stop)
 	}
 }
 
@@ -554,10 +549,11 @@ func TestRunnerOutputLimitKeepsUTF8Intact(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	got, err := r.Run(context.Background(), "go", jobs.SubAgentParams{OutputLimit: 5})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{OutputLimit: 5})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	got := res.Text
 	if !utf8.ValidString(got) {
 		t.Fatalf("truncated report is not valid UTF-8: %q", got)
 	}
@@ -575,7 +571,7 @@ func TestRunnerCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := r.Run(ctx, "sleep", jobs.SubAgentParams{}); err == nil {
+	if _, err := r.Run(ctx, jobs.SubAgentRun{}, "sleep", jobs.SubAgentParams{}); err == nil {
 		t.Fatal("expected cancellation error")
 	}
 }
@@ -593,15 +589,14 @@ func TestRunnerSetupDeadlineClassifiesTimeout(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var stop jobs.SubAgentStop
-	ctx := jobs.WithSubAgentStop(context.Background(), &stop)
-	deadline, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	deadline, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	if _, err := r.Run(deadline, "sleep", jobs.SubAgentParams{}); err == nil {
+	res, err := r.Run(deadline, jobs.SubAgentRun{}, "sleep", jobs.SubAgentParams{})
+	if err == nil {
 		t.Fatal("expected deadline error")
 	}
-	if stop.HaltedBySupervisor || stop.FinishReason != "timeout" {
-		t.Fatalf("stop = %+v, want timeout without supervisor halt", stop)
+	if res.Stop.HaltedBySupervisor || res.Stop.FinishReason != "timeout" {
+		t.Fatalf("stop = %+v, want timeout without supervisor halt", res.Stop)
 	}
 }
 
@@ -637,12 +632,12 @@ func TestRunnerRunFactsHarvest(t *testing.T) {
 	r.connect = func(_ context.Context, c acp.Client, _ string) (*connection, error) {
 		return wire(t, agent, c), nil
 	}
-	var transcript []types.Message
-	ctx := jobs.WithSubAgentTranscript(context.Background(), &transcript)
-	got, err := r.Run(ctx, "go", jobs.SubAgentParams{})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	got := res.Text
+	transcript := res.Transcript
 	for _, want := range []string{
 		"Run facts (ACP):",
 		"stop reason: end_turn",
@@ -697,10 +692,11 @@ func TestRunnerRunOutputLimitCapsFacts(t *testing.T) {
 		return wire(t, agent, c), nil
 	}
 	const limit = 200
-	got, err := r.Run(context.Background(), "go", jobs.SubAgentParams{OutputLimit: limit})
+	res, err := r.Run(context.Background(), jobs.SubAgentRun{}, "go", jobs.SubAgentParams{OutputLimit: limit})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	got := res.Text
 	marker := "...[truncated by acpclient]..."
 	if !strings.Contains(got, marker) {
 		t.Errorf("result missing the truncation marker:\n%s", got)

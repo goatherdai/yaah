@@ -12,6 +12,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/goatherdai/yaah/internal/jobs"
 	"github.com/goatherdai/yaah/internal/supervision"
 	"github.com/goatherdai/yaah/internal/supervisionapi"
 	"github.com/goatherdai/yaah/internal/tools"
@@ -28,15 +29,14 @@ func TestTaskRunner_SuperviseRunHookFiresOnceAfterBridgeAndStopsAfterCapture(t *
 		},
 	}
 
-	// The envelope sink: the end-of-sequence capture writes here, and the
-	// hook's stop must observe it already populated (the defer runs after the
-	// capture, which is the ordering the seam's comment promises).
-	var captured []tools.SubAgentIntervention
-	ctx := tools.WithSubAgentInterventions(tools.WithSupervisedDispatch(context.Background(), true), &captured)
-
+	// The envelope the end-of-sequence capture produces: the runner returns
+	// the settling run's intervention records in its SubAgentResult. The
+	// hook's stop must run AFTER that capture drained the log — the defer
+	// runs at the body's return, which is the ordering the seam's comment
+	// promises.
 	var calls []string
 	var bridgeVisibleInHook bool
-	var stopped, capturedAtStop int
+	var stopped, logAtStop int
 	opts := startGateOpts(mgr, store, root.ID(), runs, provider, false)
 	opts.superviseRun = func(_ context.Context, scopeID string) func() {
 		calls = append(calls, scopeID)
@@ -47,12 +47,13 @@ func TestTaskRunner_SuperviseRunHookFiresOnceAfterBridgeAndStopsAfterCapture(t *
 		bridgeVisibleInHook = len(runs.ScopeIDs()) > 0
 		return func() {
 			stopped++
-			capturedAtStop = len(captured)
+			logAtStop = len(runs.Interventions(scopeID))
 		}
 	}
 	runner := makeTaskRunner(opts, 0)
 
-	if _, err := runner(ctx, "do the work", tools.SubAgentParams{Role: "developer"}); err != nil {
+	res, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "do the work", tools.SubAgentParams{Role: "developer"})
+	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if len(calls) != 1 {
@@ -67,8 +68,11 @@ func TestTaskRunner_SuperviseRunHookFiresOnceAfterBridgeAndStopsAfterCapture(t *
 	if stopped != 1 {
 		t.Errorf("stop calls = %d, want exactly 1", stopped)
 	}
-	if capturedAtStop != 1 {
-		t.Errorf("the envelope held %d record(s) when stop ran, want the 1 captured record: stop is deferred to the body's return, AFTER the end-of-sequence capture", capturedAtStop)
+	if len(res.Interventions) != 1 {
+		t.Errorf("the envelope carried %d record(s), want the 1 captured record", len(res.Interventions))
+	}
+	if logAtStop != 0 {
+		t.Errorf("the intervention log still held %d record(s) when stop ran, want 0: stop is deferred to the body's return, AFTER the end-of-sequence capture", logAtStop)
 	}
 }
 
@@ -89,7 +93,7 @@ func TestTaskRunner_SuperviseRunHookNeverFiresForARefusedDispatch(t *testing.T) 
 	}
 	runner := makeTaskRunner(opts, 0)
 
-	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), "fix the widget", tools.SubAgentParams{Role: "developer"})
+	_, err := runner(tools.WithSupervisedDispatch(context.Background(), true), jobs.SubAgentRun{}, "fix the widget", tools.SubAgentParams{Role: "developer"})
 	if err == nil {
 		t.Fatal("a supervised dispatch under require_reversible with no isolated workspace must be refused")
 	}

@@ -43,11 +43,11 @@ func TestWorkflowRunEmitsRunAndNodeSpans(t *testing.T) {
 	})
 
 	g := graphFromYAML(t, strings.Replace(specHead, "%s", "workflow-otel", 1)+otelWorkflowSpec)
-	env := retainedEnv(t, func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	env := retainedEnv(t, func(_ context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if strings.Contains(prompt, "do the first thing") {
-			return "report", nil
+			return jobs.SubAgentResult{Text: "report"}, nil
 		}
-		return "", nil
+		return jobs.SubAgentResult{}, nil
 	})
 
 	res, err := Execute(context.Background(), Options{
@@ -93,11 +93,11 @@ func TestWorkflowTelemetryLeavesEventLogByteIdentical(t *testing.T) {
 	})
 
 	g := graphFromYAML(t, strings.Replace(specHead, "%s", "workflow-otel-log", 1)+otelWorkflowSpec)
-	script := func(_ context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	script := func(_ context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if strings.Contains(prompt, "do the first thing") {
-			return "report", nil
+			return jobs.SubAgentResult{Text: "report"}, nil
 		}
-		return "", nil
+		return jobs.SubAgentResult{}, nil
 	}
 
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
@@ -157,11 +157,11 @@ func TestWorkflowDispatchAttrsReachSubAgentSpan(t *testing.T) {
       role: analyst
       prompt: do the first thing
 `)
-	env := retainedEnv(t, func(ctx context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	env := retainedEnv(t, func(ctx context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		_, span := observability.StartSubAgent(ctx, "analyst", "first")
 		observability.FinishSubAgent(span, nil)
 		span.End()
-		return "report", nil
+		return jobs.SubAgentResult{Text: "report"}, nil
 	})
 
 	_, err := Execute(context.Background(), Options{

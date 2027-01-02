@@ -83,10 +83,9 @@ func TestReportLane_TimeoutPersistsTranscript(t *testing.T) {
 		types.AssistantMsg("gathering findings", nil),
 	}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-			jobs.CaptureSubAgentTranscript(ctx, seed)
+		Runner: func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 			<-ctx.Done()
-			return "partial findings", ctx.Err()
+			return SubAgentResult{Text: "partial findings", Transcript: seed}, ctx.Err()
 		},
 		RepoPath:     repo,
 		ScopeManager: fx.mgr,
@@ -147,9 +146,8 @@ func TestReportLane_OversizedTranscriptIsOmitted(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	big := []types.Message{types.UserMsg(strings.Repeat("x", maxDurableTranscriptBytes+1024))}
 	rt := RetainedRuntime{
-		Runner: func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-			jobs.CaptureSubAgentTranscript(ctx, big)
-			return "", errors.New("provider blew up")
+		Runner: func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Transcript: big}, errors.New("provider blew up")
 		},
 		RepoPath:     repo,
 		RoleRegistry: reg,
@@ -213,9 +211,9 @@ func TestContinueFrom_ReseedsConversationAndReports(t *testing.T) {
 	var gotSeed []types.Message
 	var gotPrompt, gotWorkdir string
 	rt := RetainedRuntime{
-		Runner: func(_ context.Context, prompt string, sp SubAgentParams) (string, error) {
+		Runner: func(_ context.Context, _ SubAgentRun, prompt string, sp SubAgentParams) (SubAgentResult, error) {
 			gotSeed, gotPrompt, gotWorkdir = sp.SeedMessages, prompt, sp.Workdir
-			return "FINAL REPORT", nil
+			return SubAgentResult{Text: "FINAL REPORT"}, nil
 		},
 		RepoPath:     repo,
 		RoleRegistry: reg,
@@ -298,9 +296,9 @@ func TestContinueFrom_NonReportRoleRefuses(t *testing.T) {
 	transcriptID := persistTestTranscript(t, fx, rootID, "attempt-role", []types.Message{types.UserMsg("go")})
 
 	rt := RetainedRuntime{
-		Runner: func(context.Context, string, SubAgentParams) (string, error) {
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 			t.Error("a refused continuation must not run the body")
-			return "", nil
+			return SubAgentResult{}, nil
 		},
 		RepoPath:     repo,
 		RoleRegistry: reg,
@@ -337,7 +335,9 @@ func TestContinueFrom_NonReportRoleRefuses(t *testing.T) {
 func TestContinueFrom_RefusesWorkspaceBasis(t *testing.T) {
 	reg := setContinueRoles(t)
 	rt := RetainedRuntime{
-		Runner:    func(context.Context, string, SubAgentParams) (string, error) { return "", nil },
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{}, nil
+		},
 		Proposals: NewProposalRegistry(),
 
 		RoleRegistry: reg,
@@ -397,10 +397,10 @@ func TestContinueFrom_ConcurrentClaimRefuses(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	rt := RetainedRuntime{
-		Runner: func(context.Context, string, SubAgentParams) (string, error) {
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
 			once.Do(func() { close(entered) })
 			<-release
-			return "FIRST REPORT", nil
+			return SubAgentResult{Text: "FIRST REPORT"}, nil
 		},
 		RepoPath:     repo,
 		RoleRegistry: reg,

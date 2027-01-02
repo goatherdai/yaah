@@ -84,7 +84,7 @@ func panelMetaPayload(verdict string) string {
 		"```\n"
 }
 
-func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+func (w *workflowRunner) run(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 	// The five aspect reviewers run concurrently; capture and counters are
 	// shared, so the scripted answers are serialized. Everything here is
 	// in-memory, so holding the lock for the whole answer is free.
@@ -95,19 +95,19 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 		if w.metaOverrideFirst != "" {
 			out := w.metaOverrideFirst
 			w.metaOverrideFirst = ""
-			return out, nil
+			return jobs.SubAgentResult{Text: out}, nil
 		}
 		// The second-panel override only applies to the RE-REVIEW panel: it
 		// is armed after the repair dispatch, so the first panel stays on the
 		// normal payload path (yaah-1558.5 review 2).
 		if w.metaOverrideSecond != "" && w.reviewRepairSeen != "" {
-			return w.metaOverrideSecond, nil
+			return jobs.SubAgentResult{Text: w.metaOverrideSecond}, nil
 		}
 		verdict := w.verdict
 		if w.reviewRepairSeen != "" {
 			verdict = w.repairVerdict
 		}
-		return panelMetaPayload(verdict), nil
+		return jobs.SubAgentResult{Text: panelMetaPayload(verdict)}, nil
 	case panelReviewerRoles[params.Role]:
 		if strings.Contains(prompt, "--- SEALED PROPOSAL DIFF (") {
 			w.headerPrompts++
@@ -123,26 +123,26 @@ func (w *workflowRunner) run(ctx context.Context, prompt string, params jobs.Sub
 		if w.reviewRepairSeen != "" {
 			verdict = w.repairVerdict
 		}
-		return reviewReportText(verdict), nil
+		return jobs.SubAgentResult{Text: reviewReportText(verdict)}, nil
 	case strings.Contains(prompt, "Triage this issue"):
-		return `{"summary":"add the thing","paths":["internal/x.go"],"approach":"small","risks":[],"tests":"unit"}`, nil
+		return jobs.SubAgentResult{Text: `{"summary":"add the thing","paths":["internal/x.go"],"approach":"small","risks":[],"tests":"unit"}`}, nil
 	case strings.Contains(prompt, "Implement issue"), strings.Contains(prompt, "Repair any reported failures"), strings.Contains(prompt, "Repair the reviewed change"):
 		if strings.Contains(prompt, "Repair the reviewed change") {
 			w.reviewRepairSeen = prompt
 		}
 		w.next++
 		name := "change-" + string(rune('0'+w.next)) + ".txt"
-		return writeFileRunner(name, "implemented by the sub-agent\n")(ctx, prompt, params)
+		return writeFileRunner(name, "implemented by the sub-agent\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 	case strings.Contains(prompt, "quality gates"), strings.Contains(prompt, "Re-run go build"):
 		if w.qualityVerdict == "fail" {
-			return `{"verdict":"fail","failures":["scripted quality failure"]}`, nil
+			return jobs.SubAgentResult{Text: `{"verdict":"fail","failures":["scripted quality failure"]}`}, nil
 		}
-		return `{"verdict":"pass","failures":[]}`, nil
+		return jobs.SubAgentResult{Text: `{"verdict":"pass","failures":[]}`}, nil
 	case strings.Contains(prompt, "gh pr create"):
-		return "https://example.invalid/pr/1", nil
+		return jobs.SubAgentResult{Text: "https://example.invalid/pr/1"}, nil
 	}
 	w.t.Errorf("unscripted dispatch: %s", prompt)
-	return "", nil
+	return jobs.SubAgentResult{Text: ""}, nil
 }
 
 // prFromIssueCalls opens the shipped workflows directory as the call registry,

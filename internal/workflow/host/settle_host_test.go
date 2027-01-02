@@ -85,11 +85,11 @@ func mustGit(t *testing.T, dir string, args ...string) {
 // writeFileRunner stands in for a sub-agent: it writes one file into the
 // worktree it is handed, which is the side effect a proposal seals.
 func writeFileRunner(name, content string) jobs.TaskRunner {
-	return func(_ context.Context, _ string, params jobs.SubAgentParams) (string, error) {
+	return func(_ context.Context, _ jobs.SubAgentRun, _ string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if err := os.WriteFile(filepath.Join(params.Workdir, name), []byte(content), 0o644); err != nil {
-			return "", err
+			return jobs.SubAgentResult{}, err
 		}
-		return "wrote " + name, nil
+		return jobs.SubAgentResult{Text: "wrote " + name}, nil
 	}
 }
 
@@ -215,8 +215,8 @@ func TestSettleDoorOwnsTheDefaultPolicy(t *testing.T) {
 // registry, no settlement — and the proposal is reported left open, because
 // nothing disposed of it.
 func TestSettleWithoutRetainedRuntimeErrors(t *testing.T) {
-	rt := NewRuntime(func(context.Context, string, jobs.SubAgentParams) (string, error) {
-		return "unused", nil
+	rt := NewRuntime(func(context.Context, jobs.SubAgentRun, string, jobs.SubAgentParams) (jobs.SubAgentResult, error) {
+		return jobs.SubAgentResult{Text: "unused"}, nil
 	})
 	s, err := rt.Settle(context.Background(), exec.SettleRequest{
 		NodePath: "steps.land", ProposalID: "prop-1", Verb: "select",

@@ -24,11 +24,11 @@ import (
 // lane from a script. It keys on the prompt because that is what the door
 // actually hands the lane; the diff section is the thing under test.
 func diffAwareRunner(verdict string) jobs.TaskRunner {
-	return func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	return func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if strings.Contains(prompt, "--- SEALED PROPOSAL DIFF (") {
-			return verdict, nil
+			return jobs.SubAgentResult{Text: verdict}, nil
 		}
-		return writeFileRunner("change.txt", "from the sub-agent\n")(ctx, prompt, params)
+		return writeFileRunner("change.txt", "from the sub-agent\n")(ctx, jobs.SubAgentRun{}, prompt, params)
 	}
 }
 
@@ -135,11 +135,11 @@ func TestIncludeDiffOversizedDiffIsBoundedAtTheDoor(t *testing.T) {
 	// The fixture writes the oversized change on the proposal lane and answers
 	// the report lane from a script (no provider is called).
 	write := writeFileRunner("change.txt", content)
-	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if strings.Contains(prompt, "--- SEALED PROPOSAL DIFF (") {
-			return `{"verdict":"pass","reasons":["read the bounded diff"]}`, nil
+			return jobs.SubAgentResult{Text: `{"verdict":"pass","reasons":["read the bounded diff"]}`}, nil
 		}
-		return write(ctx, prompt, params)
+		return write(ctx, jobs.SubAgentRun{}, prompt, params)
 	}
 
 	res, err := Execute(context.Background(), Options{
@@ -233,9 +233,9 @@ func TestIncludeDiffUnknownProposalRefusedAtDoor(t *testing.T) {
 `
 	env := retainedEnv(t, nil)
 	disp := 0
-	env.Runner = func(ctx context.Context, prompt string, _ jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, _ jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		disp++
-		return `{"verdict":"pass"}`, nil
+		return jobs.SubAgentResult{Text: `{"verdict":"pass"}`}, nil
 	}
 
 	res, err := Execute(context.Background(), Options{
@@ -316,11 +316,11 @@ func sealedAppendixOf(prompt string) string {
 func TestAggregateBodyIncludeDiffReachesThePrompt(t *testing.T) {
 	env := retainedEnv(t, nil)
 	write := writeFileRunner("change.txt", "from the sub-agent\n")
-	env.Runner = func(ctx context.Context, prompt string, params jobs.SubAgentParams) (string, error) {
+	env.Runner = func(ctx context.Context, _ jobs.SubAgentRun, prompt string, params jobs.SubAgentParams) (jobs.SubAgentResult, error) {
 		if params.Role == "developer" {
-			return write(ctx, prompt, params)
+			return write(ctx, jobs.SubAgentRun{}, prompt, params)
 		}
-		return `{"verdict":"pass","findings":[],"summary":"folded"}`, nil
+		return jobs.SubAgentResult{Text: `{"verdict":"pass","findings":[],"summary":"folded"}`}, nil
 	}
 
 	// Phase one seals the proposal the fold will be shown; nothing settles it,

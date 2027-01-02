@@ -31,9 +31,11 @@ func interventionRecord(tick int, source string, action supervisionapi.Action, o
 
 // interventionChild is a runner that reported these interventions during its run.
 func interventionChild(recs ...jobs.SubAgentIntervention) TaskRunner {
-	return func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-		jobs.CaptureSubAgentInterventions(ctx, recs)
-		return "the report", nil
+	return func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{
+			Text:          "the report",
+			Interventions: recs,
+		}, nil
 	}
 }
 
@@ -143,7 +145,9 @@ func TestEnvelopeWithoutInterventionsIsUnchanged(t *testing.T) {
 		Lane:   LaneShared,
 		Params: SubAgentParams{Role: "worker"},
 		Prompt: "do the work",
-		Runner: func(context.Context, string, SubAgentParams) (string, error) { return "the report", nil },
+		Runner: func(context.Context, SubAgentRun, string, SubAgentParams) (SubAgentResult, error) {
+			return SubAgentResult{Text: "the report"}, nil
+		},
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)

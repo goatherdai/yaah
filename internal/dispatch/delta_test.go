@@ -815,7 +815,7 @@ func TestContainerProposal_EndToEnd(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	content := []byte("from the container\n")
 
-	run := func(ctx context.Context, _ string, params SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, params SubAgentParams) (SubAgentResult, error) {
 		ws := DispatchWorkspace(ctx)
 		if ws == nil {
 			t.Fatal("a container proposal body must run against the dispatch workspace")
@@ -824,9 +824,9 @@ func TestContainerProposal_EndToEnd(t *testing.T) {
 			t.Errorf("workdir = %q, want %q", params.Workdir, ws.WorkDir())
 		}
 		if err := ws.WriteFile(ctx, ws.Join(ws.WorkDir(), "out.txt"), content, 0o644); err != nil {
-			return "", err
+			return SubAgentResult{Text: ""}, err
 		}
-		return "the body's report", nil
+		return SubAgentResult{Text: "the body's report"}, nil
 	}
 	rt, fakes := containerProposalRuntime(t, fx, repo, rootID, run, nil)
 
@@ -907,12 +907,12 @@ func TestContainerProposal_EndToEnd(t *testing.T) {
 func TestContainerProposal_SealFailureDestroysContainer(t *testing.T) {
 	fx, repo, rootID := newSessionFixtures(t)
 	var fakes func() []*sandboxfake.Sandbox
-	run := func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
+	run := func(ctx context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
 		opened := fakes()
 		if len(opened) < 2 {
 			t.Fatalf("dispatch sandbox not opened (have %d)", len(opened))
 		}
-		return "partial", opened[1].Symlink("/workspace/target", "/workspace/link")
+		return SubAgentResult{Text: "partial"}, opened[1].Symlink("/workspace/target", "/workspace/link")
 	}
 	rt, getter := containerProposalRuntime(t, fx, repo, rootID, run, nil)
 	fakes = getter

@@ -20,9 +20,11 @@ var guardDenial = jobs.SubAgentDenial{
 
 // denialChild is a runner that reported one guard refusal during its run.
 func denialChild(denial jobs.SubAgentDenial) TaskRunner {
-	return func(ctx context.Context, _ string, _ SubAgentParams) (string, error) {
-		jobs.CaptureSubAgentDenials(ctx, []jobs.SubAgentDenial{denial})
-		return "the report", nil
+	return func(_ context.Context, _ SubAgentRun, _ string, _ SubAgentParams) (SubAgentResult, error) {
+		return SubAgentResult{
+			Text:    "the report",
+			Denials: []jobs.SubAgentDenial{denial},
+		}, nil
 	}
 }
 
@@ -67,7 +69,7 @@ func TestRetainedReportLaneCarriesGuardDenials(t *testing.T) {
 	}
 
 	res, err := startRetainedRun(context.Background(), context.Background(), rt,
-		"review the thing", SubAgentParams{Role: "reviewer"}, 5*time.Second, 5*time.Second, true)
+		"review the thing", SubAgentParams{Role: "reviewer"}, 5*time.Second, 5*time.Second, true, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("startRetainedRun(report): %v", err)
 	}
@@ -93,7 +95,7 @@ func TestRetainedProposalLaneCarriesGuardDenials(t *testing.T) {
 	}
 
 	res, err := startRetainedRun(context.Background(), context.Background(), rt,
-		"implement the thing", SubAgentParams{Role: "developer"}, 5*time.Second, 5*time.Second, false)
+		"implement the thing", SubAgentParams{Role: "developer"}, 5*time.Second, 5*time.Second, false, SubAgentRun{})
 	if err != nil {
 		t.Fatalf("startRetainedRun(proposal): %v", err)
 	}
